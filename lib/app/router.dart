@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth.dart';
@@ -261,7 +262,7 @@ class _ErrorPage extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.error_outline, size: 56),
+              KitIcon('info', size: 56),
               const SizedBox(height: 16),
               Text(
                 fa

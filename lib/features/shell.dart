@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../app/theme.dart';
 import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/db.dart';
@@ -18,42 +20,58 @@ class ShellPage extends StatelessWidget {
     final fa = context.fa;
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) =>
-            shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        destinations: [
-          NavigationDestination(
-            key: const Key('shell.home'),
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: tr(fa, 'خانه', 'Home'),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).navigationBarTheme.backgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14234B33),
+              blurRadius: 20,
+              offset: Offset(0, -4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
+          child: NavigationBar(
+            selectedIndex: shell.currentIndex,
+            onDestinationSelected: (i) =>
+                shell.goBranch(i, initialLocation: i == shell.currentIndex),
+            destinations: [
+              NavigationDestination(
+                key: const Key('shell.home'),
+                icon: KitIcon('dashboard', size: 24),
+                selectedIcon: KitIcon('dashboard', size: 24),
+                label: tr(fa, 'خانه', 'Home'),
+              ),
+              NavigationDestination(
+                key: const Key('shell.operations'),
+                icon: KitIcon('more'),
+                selectedIcon: KitIcon('more'),
+                label: tr(fa, 'عملیات', 'Operations'),
+              ),
+              NavigationDestination(
+                key: const Key('shell.reports'),
+                icon: KitIcon('chart'),
+                selectedIcon: KitIcon('chart'),
+                label: tr(fa, 'گزارش‌ها', 'Reports'),
+              ),
+              NavigationDestination(
+                key: const Key('shell.inventory'),
+                icon: KitIcon('box'),
+                selectedIcon: KitIcon('box'),
+                label: tr(fa, 'انبار', 'Inventory'),
+              ),
+              NavigationDestination(
+                key: const Key('shell.account'),
+                icon: KitIcon('user'),
+                selectedIcon: KitIcon('user'),
+                label: tr(fa, 'حساب من', 'My Account'),
+              ),
+            ],
           ),
-          NavigationDestination(
-            key: const Key('shell.operations'),
-            icon: const Icon(Icons.grid_view_outlined),
-            selectedIcon: const Icon(Icons.grid_view),
-            label: tr(fa, 'عملیات', 'Operations'),
-          ),
-          NavigationDestination(
-            key: const Key('shell.reports'),
-            icon: const Icon(Icons.bar_chart_outlined),
-            selectedIcon: const Icon(Icons.bar_chart),
-            label: tr(fa, 'گزارش‌ها', 'Reports'),
-          ),
-          NavigationDestination(
-            key: const Key('shell.inventory'),
-            icon: const Icon(Icons.inventory_2_outlined),
-            selectedIcon: const Icon(Icons.inventory_2),
-            label: tr(fa, 'انبار', 'Inventory'),
-          ),
-          NavigationDestination(
-            key: const Key('shell.account'),
-            icon: const Icon(Icons.person_outline),
-            selectedIcon: const Icon(Icons.person),
-            label: tr(fa, 'حساب من', 'My Account'),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -62,7 +80,7 @@ class ShellPage extends StatelessWidget {
 class _MenuItem {
   const _MenuItem(this.actionId, this.icon, this.fa, this.en, this.route);
   final String actionId;
-  final IconData icon;
+  final String icon;
   final String fa;
   final String en;
   final String route;
@@ -80,7 +98,7 @@ class _MenuGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 180,
-        mainAxisExtent: 104,
+        mainAxisExtent: 92,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
       ),
@@ -99,7 +117,10 @@ class _MenuGrid extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(it.icon, color: Theme.of(context).colorScheme.primary),
+                  KitIcon(
+                    it.icon,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     tr(fa, it.fa, it.en),
@@ -115,6 +136,11 @@ class _MenuGrid extends StatelessWidget {
   }
 }
 
+/// Dashboard matching kit reference pages/dashboard.html +
+/// screens/dashboard.png: mint hero with welcome illustration,
+/// search pill, five round tiles, quick-action tiles, tinted
+/// summary metrics, latest activity, notifications/help rows.
+/// All values are real DB data; no sample numbers.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -122,16 +148,15 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.fa;
     final app = context.app;
+    final user = app.currentUser;
+    final name = user == null ? '' : rs(user, 'display_name');
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          app.business == null ? 'Helium' : rs(app.business!, 'name'),
-        ),
-        actions: [
-          IconButton(
-            key: const Key('home.refresh'),
-            icon: const Icon(Icons.refresh),
-            onPressed: app.bump,
+        title: Text(tr(fa, 'هلیوم', 'Helium')),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: BrandMark(size: 32),
           ),
         ],
       ),
@@ -147,114 +172,229 @@ class HomePage extends StatelessWidget {
         },
         builder: (context, data) {
           final m = data.metrics;
+          final dark = Theme.of(context).brightness == Brightness.dark;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
             children: [
+              // Hero (reference .hero: mint, radius 28, illustration)
+              Container(
+                constraints: const BoxConstraints(minHeight: 150),
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: dark ? const Color(0xFF284A35) : HeliumColors.mint,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            name.isEmpty
+                                ? tr(fa, 'سلام 👋', 'Hello 👋')
+                                : tr(fa, 'سلام $name 👋', 'Hello $name 👋'),
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: dark
+                                  ? const Color(0xFFD2EAD8)
+                                  : const Color(0xFF0B6739),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            tr(
+                              fa,
+                              'امروز به کسب‌وکارتان سر و سامان بدهید.',
+                              'Get your business organized today.',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: dark
+                                  ? const Color(0xFFD2EAD8)
+                                  : HeliumColors.muted,
+                            ),
+                          ),
+                          if (app.business != null)
+                            Text(
+                              rs(app.business!, 'name'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: const KitImage(
+                        'welcome-illustration',
+                        width: 150,
+                        height: 92,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Search pill (reference .btn.search)
+              OutlinedButton.icon(
+                key: const Key('dashboard.search'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(32),
+                  ),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  side: BorderSide.none,
+                ),
+                onPressed: () => context.push('/contacts'),
+                icon: const KitIcon('search', size: 21),
+                label: Text(
+                  tr(
+                    fa,
+                    'جست‌وجو در فاکتورها، کالاها و اشخاص',
+                    'Search invoices, products and contacts',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Round tiles (reference .roundtiles)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _RoundTile(
+                    'dashboard.tile-sales',
+                    'cart',
+                    'فروش',
+                    'Sales',
+                    '/documents/sale',
+                  ),
+                  _RoundTile(
+                    'dashboard.tile-purchases',
+                    'receipt',
+                    'خرید',
+                    'Purchases',
+                    '/documents/purchase',
+                  ),
+                  _RoundTile(
+                    'dashboard.tile-inventory',
+                    'box',
+                    'انبار',
+                    'Inventory',
+                    '/inventory-list',
+                  ),
+                  _RoundTile(
+                    'dashboard.tile-contacts',
+                    'users',
+                    'اشخاص',
+                    'Contacts',
+                    '/contacts',
+                  ),
+                  _RoundTile(
+                    'dashboard.tile-reports',
+                    'chart',
+                    'گزارش‌ها',
+                    'Reports',
+                    '/report/sales',
+                  ),
+                ],
+              ),
+              SectionTitle(
+                tr(fa, 'عملیات سریع', 'Quick actions'),
+                linkText: tr(fa, 'مشاهده همه', 'See all'),
+                linkKey: const Key('dashboard.quick-all'),
+                onLink: () => context.push('/documents/sale'),
+              ),
+              _MenuGrid(const [
+                _MenuItem(
+                  'dashboard.quick-sale',
+                  'receipt',
+                  'فاکتور فروش',
+                  'Sales invoice',
+                  '/document-edit/sale/0',
+                ),
+                _MenuItem(
+                  'dashboard.quick-receipt',
+                  'wallet',
+                  'دریافت وجه',
+                  'Receive payment',
+                  '/payment-edit/receipt',
+                ),
+                _MenuItem(
+                  'dashboard.quick-purchase',
+                  'cart',
+                  'ثبت خرید',
+                  'New purchase',
+                  '/document-edit/purchase/0',
+                ),
+                _MenuItem(
+                  'dashboard.quick-product',
+                  'box',
+                  'افزودن کالا',
+                  'Add product',
+                  '/product-edit/0',
+                ),
+              ]),
+              SectionTitle(
+                tr(fa, 'خلاصه امروز', "Today's summary"),
+                linkText: tr(fa, 'جزئیات بیشتر', 'More details'),
+                linkKey: const Key('dashboard.summary-more'),
+                onLink: () => context.push('/report/sales'),
+              ),
               GridView.count(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: 2,
-                mainAxisExtent: 128,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
+                mainAxisExtent: 112,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
                 children: [
                   MetricCard(
                     actionId: 'dashboard.net-sales',
                     titleFa: 'فروش خالص',
                     titleEn: 'Net sales',
-                    icon: Icons.trending_up,
+                    icon: 'chart',
+                    tint: const Color(0xFFEEF8F0),
                     route: '/report/sales',
                     value: MoneyText(m['net_sales'] ?? 0),
                   ),
                   MetricCard(
-                    actionId: 'dashboard.gross-profit',
-                    titleFa: 'سود ناخالص',
-                    titleEn: 'Gross profit',
-                    icon: Icons.savings_outlined,
-                    route: '/report/profit',
-                    value: MoneyText(m['gross_profit'] ?? 0),
-                  ),
-                  MetricCard(
                     actionId: 'dashboard.receivables',
-                    titleFa: 'دریافتنی‌ها',
+                    titleFa: 'مطالبات مشتریان',
                     titleEn: 'Receivables',
-                    icon: Icons.arrow_downward,
+                    icon: 'wallet',
+                    tint: const Color(0xFFFFF8ED),
                     route: '/report/contacts',
                     value: MoneyText(m['receivables'] ?? 0),
                   ),
                   MetricCard(
-                    actionId: 'dashboard.payables',
-                    titleFa: 'پرداختنی‌ها',
-                    titleEn: 'Payables',
-                    icon: Icons.arrow_upward,
-                    route: '/report/contacts',
-                    value: MoneyText(m['payables'] ?? 0),
+                    actionId: 'dashboard.low-stock',
+                    titleFa: 'کالاهای کم‌موجودی',
+                    titleEn: 'Low-stock items',
+                    icon: 'box',
+                    tint: const Color(0xFFFFF1F0),
+                    route: '/inventory-list',
+                    value: Text(formatInt(m['low_stock'] ?? 0, fa: fa)),
                   ),
                   MetricCard(
                     actionId: 'dashboard.cash',
                     titleFa: 'موجودی صندوق و بانک',
                     titleEn: 'Cash & bank',
-                    icon: Icons.account_balance_wallet_outlined,
+                    icon: 'bank',
+                    tint: const Color(0xFFEFF8FC),
                     route: '/cash',
                     value: MoneyText(m['cash_bank'] ?? 0),
                   ),
-                  MetricCard(
-                    actionId: 'dashboard.stock-value',
-                    titleFa: 'ارزش موجودی انبار',
-                    titleEn: 'Stock value',
-                    icon: Icons.inventory_2_outlined,
-                    route: '/report/stock',
-                    value: MoneyText(m['stock_value'] ?? 0),
-                  ),
                 ],
               ),
-              if ((m['low_stock'] ?? 0) > 0 || (m['pending_cheques'] ?? 0) > 0)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.notifications_outlined),
-                    title: Text(
-                      [
-                        if ((m['low_stock'] ?? 0) > 0)
-                          '${formatInt(m['low_stock']!, fa: fa)} ${tr(fa, 'کالای کم‌موجود', 'low-stock items')}',
-                        if ((m['pending_cheques'] ?? 0) > 0)
-                          '${formatInt(m['pending_cheques']!, fa: fa)} ${tr(fa, 'چک در جریان', 'pending cheques')}',
-                      ].join(' • '),
-                    ),
-                    onTap: () => context.push('/inventory-list'),
-                  ),
-                ),
-              SectionTitle(tr(fa, 'دسترسی سریع', 'Quick actions')),
-              _MenuGrid([
-                _MenuItem(
-                  'dashboard.quick-sale',
-                  Icons.receipt_long,
-                  'فروش جدید',
-                  'New sale',
-                  '/document-edit/sale/0',
-                ),
-                _MenuItem(
-                  'dashboard.quick-purchase',
-                  Icons.shopping_cart,
-                  'خرید جدید',
-                  'New purchase',
-                  '/document-edit/purchase/0',
-                ),
-                _MenuItem(
-                  'dashboard.quick-receipt',
-                  Icons.payments,
-                  'دریافت',
-                  'Receive',
-                  '/payment-edit/receipt',
-                ),
-                _MenuItem(
-                  'dashboard.quick-contact',
-                  Icons.person_add,
-                  'شخص جدید',
-                  'New contact',
-                  '/contact-edit/0',
-                ),
-              ]),
-              SectionTitle(tr(fa, 'اسناد اخیر', 'Recent documents')),
+              SectionTitle(tr(fa, 'آخرین فعالیت', 'Latest activity')),
               if (data.recent.isEmpty)
                 EmptyState(
                   faText: 'هنوز سندی ثبت نشده است.',
@@ -264,6 +404,7 @@ class HomePage extends StatelessWidget {
                 (d) => Card(
                   child: ListTile(
                     key: Key('dashboard.document.${ri(d, 'id')}'),
+                    leading: const KitIcon('receipt'),
                     title: Text(
                       '${docKindLabel(fa, rs(d, 'kind'))} ${rs(d, 'number')}',
                     ),
@@ -279,9 +420,70 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('dashboard.notifications'),
+                onPressed: () => context.push('/inventory-list'),
+                icon: const KitIcon('bell'),
+                label: Text(
+                  (m['pending_cheques'] ?? 0) > 0
+                      ? '${tr(fa, 'اعلان‌ها', 'Notifications')} • ${formatInt(m['pending_cheques']!, fa: fa)} ${tr(fa, 'چک در جریان', 'pending cheques')}'
+                      : tr(fa, 'اعلان‌ها', 'Notifications'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const Key('dashboard.help'),
+                onPressed: () => context.push('/settings'),
+                icon: const KitIcon('help'),
+                label: Text(tr(fa, 'راهنما', 'Help')),
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _RoundTile extends StatelessWidget {
+  const _RoundTile(this.actionId, this.icon, this.fa, this.en, this.route);
+  final String actionId;
+  final String icon;
+  final String fa;
+  final String en;
+  final String route;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      key: Key(actionId),
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => context.push(route),
+      child: Column(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              shape: BoxShape.circle,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x16234B33),
+                  blurRadius: 16,
+                  offset: Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Center(child: KitIcon(icon, size: 27)),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            tr(context.fa, fa, en),
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }
@@ -294,7 +496,15 @@ class OperationsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.fa;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'عملیات', 'Operations'))),
+      appBar: AppBar(
+        title: Text(tr(fa, 'عملیات', 'Operations')),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: BrandMark(size: 32),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -302,42 +512,42 @@ class OperationsPage extends StatelessWidget {
           _MenuGrid(const [
             _MenuItem(
               'operations.sales',
-              Icons.receipt_long,
+              'receipt',
               'فروش',
               'Sales',
               '/documents/sale',
             ),
             _MenuItem(
               'operations.purchases',
-              Icons.shopping_cart,
+              'cart',
               'خرید',
               'Purchases',
               '/documents/purchase',
             ),
             _MenuItem(
               'operations.returns',
-              Icons.assignment_return_outlined,
+              'return',
               'مرجوعی‌ها',
               'Returns',
               '/returns',
             ),
             _MenuItem(
               'operations.quotes',
-              Icons.request_quote_outlined,
+              'receipt',
               'پیش‌فاکتور',
               'Quotes',
               '/documents/quote',
             ),
             _MenuItem(
               'operations.contacts',
-              Icons.people_outline,
+              'users',
               'اشخاص',
               'Contacts',
               '/contacts',
             ),
             _MenuItem(
               'operations.products',
-              Icons.inventory_2_outlined,
+              'box',
               'کالا و خدمات',
               'Products',
               '/products',
@@ -347,42 +557,42 @@ class OperationsPage extends StatelessWidget {
           _MenuGrid(const [
             _MenuItem(
               'operations.payments',
-              Icons.payments_outlined,
+              'wallet',
               'دریافت و پرداخت',
               'Receipts & payments',
               '/payments',
             ),
             _MenuItem(
               'operations.cash',
-              Icons.account_balance_wallet_outlined,
+              'wallet',
               'صندوق و بانک',
               'Cash & bank',
               '/cash',
             ),
             _MenuItem(
               'operations.cheques',
-              Icons.fact_check_outlined,
+              'check',
               'چک‌ها',
               'Cheques',
               '/cheques',
             ),
             _MenuItem(
               'operations.expense',
-              Icons.outbound_outlined,
+              'arrow',
               'هزینه',
               'Expense',
               '/payment-edit/expense',
             ),
             _MenuItem(
               'operations.income',
-              Icons.move_to_inbox_outlined,
+              'download',
               'درآمد',
               'Income',
               '/payment-edit/income',
             ),
             _MenuItem(
               'operations.transfer',
-              Icons.swap_horiz,
+              'arrow',
               'انتقال وجه',
               'Transfer',
               '/payment-edit/transfer',
@@ -392,21 +602,21 @@ class OperationsPage extends StatelessWidget {
           _MenuGrid(const [
             _MenuItem(
               'operations.accounts',
-              Icons.account_tree_outlined,
+              'book',
               'کدینگ حساب‌ها',
               'Chart of accounts',
               '/accounts',
             ),
             _MenuItem(
               'operations.journal',
-              Icons.menu_book_outlined,
+              'book',
               'اسناد حسابداری',
               'Journal',
               '/journal',
             ),
             _MenuItem(
               'operations.settings',
-              Icons.settings_outlined,
+              'settings',
               'تنظیمات',
               'Settings',
               '/settings',
@@ -432,14 +642,14 @@ class ReturnsPage extends StatelessWidget {
           _MenuGrid(const [
             _MenuItem(
               'returns.sale',
-              Icons.assignment_return_outlined,
+              'return',
               'برگشت از فروش',
               'Sale returns',
               '/documents/sale_return',
             ),
             _MenuItem(
               'returns.purchase',
-              Icons.assignment_return_outlined,
+              'return',
               'برگشت خرید',
               'Purchase returns',
               '/documents/purchase_return',
@@ -458,70 +668,78 @@ class ReportsTabPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.fa;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'گزارش‌ها', 'Reports'))),
+      appBar: AppBar(
+        title: Text(tr(fa, 'گزارش‌ها', 'Reports')),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: BrandMark(size: 32),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _MenuGrid(const [
             _MenuItem(
               'reports.contacts',
-              Icons.people_outline,
+              'users',
               'بدهکاران و بستانکاران',
               'Debtors & creditors',
               '/report/contacts',
             ),
             _MenuItem(
               'reports.sales',
-              Icons.bar_chart_outlined,
+              'chart',
               'خرید و فروش',
               'Sales & purchases',
               '/report/sales',
             ),
             _MenuItem(
               'reports.stock',
-              Icons.inventory_2_outlined,
+              'box',
               'ارزش موجودی',
               'Stock valuation',
               '/report/stock',
             ),
             _MenuItem(
               'reports.profit',
-              Icons.trending_up_outlined,
+              'chart',
               'سود و زیان',
               'Profit & loss',
               '/report/profit',
             ),
             _MenuItem(
               'reports.balance',
-              Icons.balance_outlined,
+              'book',
               'ترازنامه',
               'Balance sheet',
               '/report/balance',
             ),
             _MenuItem(
               'reports.trial',
-              Icons.fact_check_outlined,
+              'check',
               'تراز آزمایشی',
               'Trial balance',
               '/report/trial',
             ),
             _MenuItem(
               'reports.ledger',
-              Icons.menu_book_outlined,
+              'book',
               'دفتر کل',
               'General ledger',
               '/report/ledger',
             ),
             _MenuItem(
               'reports.cashflow',
-              Icons.waterfall_chart_outlined,
+              'chart',
               'گردش نقدینگی',
               'Cash flow',
               '/report/cashflow',
             ),
             _MenuItem(
               'reports.returns',
-              Icons.assignment_return_outlined,
+              'return',
               'مرجوعی',
               'Returns',
               '/report/returns',
@@ -540,49 +758,57 @@ class InventoryTabPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.fa;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'انبار', 'Inventory'))),
+      appBar: AppBar(
+        title: Text(tr(fa, 'انبار', 'Inventory')),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: BrandMark(size: 32),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _MenuGrid(const [
             _MenuItem(
               'inventory.list',
-              Icons.inventory_2_outlined,
+              'box',
               'موجودی انبار',
               'Stock levels',
               '/inventory-list',
             ),
             _MenuItem(
               'inventory.products',
-              Icons.category_outlined,
+              'box',
               'کالا و خدمات',
               'Products',
               '/products',
             ),
             _MenuItem(
               'inventory.warehouses',
-              Icons.warehouse_outlined,
+              'building',
               'انبارها',
               'Warehouses',
               '/warehouses',
             ),
             _MenuItem(
               'inventory.adjust',
-              Icons.tune_outlined,
+              'settings',
               'تعدیل / رسید و حواله',
               'Adjustment',
               '/stock-adjust',
             ),
             _MenuItem(
               'inventory.transfer',
-              Icons.swap_horiz_outlined,
+              'arrow',
               'انتقال انبار',
               'Transfer',
               '/stock-transfer',
             ),
             _MenuItem(
               'inventory.valuation',
-              Icons.bar_chart_outlined,
+              'chart',
               'ارزش موجودی',
               'Valuation',
               '/report/stock',
@@ -603,7 +829,15 @@ class AccountTabPage extends StatelessWidget {
     final app = context.app;
     final user = app.currentUser;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'حساب من', 'My Account'))),
+      appBar: AppBar(
+        title: Text(tr(fa, 'حساب من', 'My Account')),
+        actions: const [
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: 16),
+            child: BrandMark(size: 32),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -611,7 +845,7 @@ class AccountTabPage extends StatelessWidget {
             child: ListTile(
               leading: const CircleAvatar(
                 radius: 28,
-                child: Icon(Icons.person, size: 28),
+                child: KitIcon('user', size: 28),
               ),
               title: Text(
                 user == null ? '' : rs(user, 'display_name'),
@@ -628,42 +862,36 @@ class AccountTabPage extends StatelessWidget {
           _MenuGrid(const [
             _MenuItem(
               'account.settings',
-              Icons.settings_outlined,
+              'settings',
               'تنظیمات',
               'Settings',
               '/settings',
             ),
             _MenuItem(
               'account.appearance',
-              Icons.palette_outlined,
+              'moon',
               'ظاهر و زبان',
               'Appearance',
               '/appearance',
             ),
             _MenuItem(
               'account.security',
-              Icons.lock_outline,
+              'lock',
               'امنیت',
               'Security',
               '/security',
             ),
             _MenuItem(
               'account.backup',
-              Icons.backup_outlined,
+              'download',
               'پشتیبان‌گیری',
               'Backup',
               '/backup',
             ),
-            _MenuItem(
-              'account.users',
-              Icons.people_outline,
-              'کاربران',
-              'Users',
-              '/users',
-            ),
+            _MenuItem('account.users', 'users', 'کاربران', 'Users', '/users'),
             _MenuItem(
               'account.audit',
-              Icons.history,
+              'calendar',
               'تاریخچه',
               'Audit',
               '/audit',
@@ -678,7 +906,7 @@ class AccountTabPage extends StatelessWidget {
                 app.state.name == 'login' ? '/login' : '/account-select',
               );
             },
-            icon: const Icon(Icons.logout),
+            icon: KitIcon('back'),
             label: Text(tr(fa, 'خروج از حساب', 'Sign out')),
           ),
         ],

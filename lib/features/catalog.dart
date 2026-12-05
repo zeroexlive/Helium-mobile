@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
@@ -27,7 +28,7 @@ class _ContactsPageState extends State<ContactsPage> {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('contacts.new'),
         onPressed: () => context.push('/contact-edit/0'),
-        icon: const Icon(Icons.person_add),
+        icon: KitIcon('users'),
         label: Text(tr(fa, 'شخص جدید', 'New contact')),
       ),
       body: Column(
@@ -59,7 +60,7 @@ class _ContactsPageState extends State<ContactsPage> {
                     return Card(
                       child: ListTile(
                         key: Key('contacts.open.${ri(c, 'id')}'),
-                        leading: const CircleAvatar(child: Icon(Icons.person)),
+                        leading: const CircleAvatar(child: KitIcon('user')),
                         title: Text(rs(c, 'name')),
                         subtitle: Text(
                           [
@@ -68,7 +69,7 @@ class _ContactsPageState extends State<ContactsPage> {
                             if (rs(c, 'company').isNotEmpty) rs(c, 'company'),
                           ].join(' • '),
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: KitIcon('chevron'),
                         onTap: () => context.push('/contact/${ri(c, 'id')}'),
                       ),
                     );
@@ -122,7 +123,7 @@ class ContactDetailPage extends StatelessWidget {
                 child: ListTile(
                   leading: const CircleAvatar(
                     radius: 28,
-                    child: Icon(Icons.person, size: 28),
+                    child: KitIcon('user', size: 28),
                   ),
                   title: Text(
                     rs(c, 'name'),
@@ -143,7 +144,7 @@ class ContactDetailPage extends StatelessWidget {
                     child: MetricCard(
                       titleFa: 'بدهکار به ما (دریافتنی)',
                       titleEn: 'Receivable',
-                      icon: Icons.arrow_downward,
+                      icon: 'arrow',
                       value: MoneyText(bal == null ? 0 : ri(bal, 'receivable')),
                     ),
                   ),
@@ -152,7 +153,7 @@ class ContactDetailPage extends StatelessWidget {
                     child: MetricCard(
                       titleFa: 'بدهکاریم (پرداختنی)',
                       titleEn: 'Payable',
-                      icon: Icons.arrow_upward,
+                      icon: 'arrow',
                       value: MoneyText(bal == null ? 0 : ri(bal, 'payable')),
                     ),
                   ),
@@ -165,31 +166,31 @@ class ContactDetailPage extends StatelessWidget {
                   FilledButton.icon(
                     key: const Key('contact.new-sale'),
                     onPressed: () => context.push('/document-edit/sale/0'),
-                    icon: const Icon(Icons.receipt_long),
+                    icon: KitIcon('receipt'),
                     label: Text(tr(fa, 'فروش جدید', 'New sale')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('contact.new-purchase'),
                     onPressed: () => context.push('/document-edit/purchase/0'),
-                    icon: const Icon(Icons.shopping_cart),
+                    icon: KitIcon('cart'),
                     label: Text(tr(fa, 'خرید جدید', 'New purchase')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('contact.receive'),
                     onPressed: () => context.push('/payment-edit/receipt'),
-                    icon: const Icon(Icons.payments),
+                    icon: KitIcon('wallet'),
                     label: Text(tr(fa, 'دریافت', 'Receive')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('contact.pay'),
                     onPressed: () => context.push('/payment-edit/payment'),
-                    icon: const Icon(Icons.outbound),
+                    icon: KitIcon('arrow'),
                     label: Text(tr(fa, 'پرداخت', 'Pay')),
                   ),
                   OutlinedButton.icon(
                     key: const Key('contact.edit'),
                     onPressed: () => context.push('/contact-edit/$id'),
-                    icon: const Icon(Icons.edit),
+                    icon: KitIcon('edit'),
                     label: Text(tr(fa, 'ویرایش', 'Edit')),
                   ),
                   OutlinedButton.icon(
@@ -206,7 +207,7 @@ class ContactDetailPage extends StatelessWidget {
                       app.bump();
                       if (context.mounted) context.pop();
                     },
-                    icon: const Icon(Icons.archive_outlined),
+                    icon: KitIcon('folder'),
                     label: Text(tr(fa, 'بایگانی', 'Archive')),
                   ),
                 ],
@@ -448,7 +449,7 @@ class _ProductsPageState extends State<ProductsPage> {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('products.new'),
         onPressed: () => context.push('/product-edit/0'),
-        icon: const Icon(Icons.add_box_outlined),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'کالای جدید', 'New product')),
       ),
       body: Column(
@@ -477,11 +478,7 @@ class _ProductsPageState extends State<ProductsPage> {
                       child: ListTile(
                         key: Key('products.open.${ri(p, 'id')}'),
                         leading: CircleAvatar(
-                          child: Icon(
-                            service
-                                ? Icons.design_services_outlined
-                                : Icons.inventory_2_outlined,
-                          ),
+                          child: KitIcon(service ? 'settings' : 'box'),
                         ),
                         title: Text(rs(p, 'name')),
                         subtitle: Text(
@@ -696,7 +693,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
                   OutlinedButton.icon(
                     key: const Key('product-edit.kardex'),
                     onPressed: () => context.push('/kardex/${widget.id}'),
-                    icon: const Icon(Icons.fact_check_outlined),
+                    icon: KitIcon('check'),
                     label: Text(tr(fa, 'کاردکس کالا', 'Stock card (Kardex)')),
                   ),
                   const SizedBox(height: 12),
@@ -714,7 +711,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
                       app.bump();
                       if (context.mounted) context.pop();
                     },
-                    icon: const Icon(Icons.archive_outlined),
+                    icon: KitIcon('folder'),
                     label: Text(tr(fa, 'بایگانی', 'Archive')),
                   ),
                 ],
@@ -738,7 +735,7 @@ class WarehousesPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('warehouses.new'),
         onPressed: () => _edit(context, null, ''),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'انبار جدید', 'New warehouse')),
       ),
       body: AsyncView<List<DbRow>>(
@@ -751,11 +748,11 @@ class WarehousesPage extends StatelessWidget {
             return Card(
               child: ListTile(
                 key: Key('warehouses.open.${ri(w, 'id')}'),
-                leading: const CircleAvatar(child: Icon(Icons.warehouse)),
+                leading: const CircleAvatar(child: KitIcon('building')),
                 title: Text(rs(w, 'name')),
                 trailing: IconButton(
                   key: Key('warehouses.archive.${ri(w, 'id')}'),
-                  icon: const Icon(Icons.archive_outlined),
+                  icon: KitIcon('folder'),
                   onPressed: () async {
                     await app.repo.setWarehouseArchived(ri(w, 'id'), true);
                     app.bump();
@@ -823,7 +820,7 @@ class CashAccountsPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('cash.new'),
         onPressed: () => _edit(context, null, '', 'cash'),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'حساب جدید', 'New account')),
       ),
       body: AsyncView<List<DbRow>>(
@@ -837,11 +834,7 @@ class CashAccountsPage extends StatelessWidget {
               child: ListTile(
                 key: Key('cash.open.${ri(c, 'id')}'),
                 leading: CircleAvatar(
-                  child: Icon(
-                    rs(c, 'kind') == 'bank'
-                        ? Icons.account_balance
-                        : Icons.payments,
-                  ),
+                  child: KitIcon(rs(c, 'kind') == 'bank' ? 'bank' : 'wallet'),
                 ),
                 title: Text(rs(c, 'name')),
                 subtitle: Text(

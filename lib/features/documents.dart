@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
@@ -28,7 +29,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       floatingActionButton: FloatingActionButton.extended(
         key: Key('documents.${widget.kind}.new'),
         onPressed: () => context.push('/document-edit/${widget.kind}/0'),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'سند جدید', 'New document')),
       ),
       body: Column(
@@ -55,9 +56,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     return Card(
                       child: ListTile(
                         key: Key('documents.open.${ri(d, 'id')}'),
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.receipt_long),
-                        ),
+                        leading: const CircleAvatar(child: KitIcon('receipt')),
                         title: Text(
                           '${docKindLabel(fa, widget.kind)} ${rs(d, 'number')}',
                         ),
@@ -375,7 +374,7 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
                           'جستجوی کالا یا بارکد…',
                           'Search product or barcode…',
                         ),
-                        prefixIcon: const Icon(Icons.search),
+                        prefixIcon: KitIcon('search'),
                       ),
                     ),
                   ),
@@ -541,7 +540,7 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
                         ),
                         IconButton(
                           key: Key('document-edit.line.$i.remove'),
-                          icon: const Icon(Icons.delete_outline),
+                          icon: KitIcon('close'),
                           onPressed: () => setState(() {
                             _lines.removeAt(i).dispose();
                           }),
@@ -617,7 +616,7 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
             OutlinedButton.icon(
               key: const Key('document-edit.add-line'),
               onPressed: _addLine,
-              icon: const Icon(Icons.add),
+              icon: KitIcon('plus'),
               label: Text(tr(fa, 'افزودن کالا', 'Add product')),
             ),
           const SizedBox(height: 16),
@@ -800,7 +799,7 @@ class DocumentDetailPage extends StatelessWidget {
                     FilledButton.icon(
                       key: const Key('document.edit'),
                       onPressed: () => context.push('/document-edit/$kind/$id'),
-                      icon: const Icon(Icons.edit),
+                      icon: KitIcon('edit'),
                       label: Text(tr(fa, 'ویرایش پیش‌نویس', 'Edit draft')),
                     ),
                   if (status == 'draft' && kind != 'quote')
@@ -814,7 +813,7 @@ class DocumentDetailPage extends StatelessWidget {
                           if (context.mounted) showError(context, e);
                         }
                       },
-                      icon: const Icon(Icons.check_circle_outline),
+                      icon: KitIcon('check'),
                       label: Text(tr(fa, 'ثبت قطعی', 'Post')),
                     ),
                   if (kind == 'quote')
@@ -834,7 +833,7 @@ class DocumentDetailPage extends StatelessWidget {
                           if (context.mounted) showError(context, e);
                         }
                       },
-                      icon: const Icon(Icons.swap_horiz),
+                      icon: KitIcon('arrow'),
                       label: Text(
                         tr(
                           fa,
@@ -856,7 +855,7 @@ class DocumentDetailPage extends StatelessWidget {
                         if (context.mounted) showError(context, e);
                       }
                     },
-                    icon: const Icon(Icons.copy_outlined),
+                    icon: KitIcon('share'),
                     label: Text(
                       tr(fa, 'تکثیر به پیش‌نویس', 'Duplicate as draft'),
                     ),
@@ -867,7 +866,7 @@ class DocumentDetailPage extends StatelessWidget {
                       key: const Key('document.return'),
                       onPressed: () =>
                           context.push('/document-edit/${kind}_return/0'),
-                      icon: const Icon(Icons.assignment_return_outlined),
+                      icon: KitIcon('return'),
                       label: Text(tr(fa, 'ثبت مرجوعی', 'Record return')),
                     ),
                   if (status == 'posted')
@@ -876,7 +875,7 @@ class DocumentDetailPage extends StatelessWidget {
                       onPressed: () => context.push(
                         '/payment-edit/${kind == 'purchase' || kind == 'sale_return' ? 'payment' : 'receipt'}',
                       ),
-                      icon: const Icon(Icons.payments_outlined),
+                      icon: KitIcon('wallet'),
                       label: Text(
                         kind == 'purchase' || kind == 'sale_return'
                             ? tr(fa, 'پرداخت', 'Pay')
@@ -905,7 +904,7 @@ class DocumentDetailPage extends StatelessWidget {
                           if (context.mounted) showError(context, e);
                         }
                       },
-                      icon: const Icon(Icons.block_outlined),
+                      icon: KitIcon('close'),
                       label: Text(tr(fa, 'ابطال', 'Void')),
                     ),
                   if (status == 'draft')
@@ -928,7 +927,7 @@ class DocumentDetailPage extends StatelessWidget {
                           if (context.mounted) showError(context, e);
                         }
                       },
-                      icon: const Icon(Icons.delete_outline),
+                      icon: KitIcon('close'),
                       label: Text(tr(fa, 'حذف پیش‌نویس', 'Delete draft')),
                     ),
                 ],

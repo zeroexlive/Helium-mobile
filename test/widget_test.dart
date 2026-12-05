@@ -21,6 +21,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('welcome.new')), findsOneWidget);
+    // Provided kit brand mark is used, not a drawn substitute.
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName ==
+                'assets/images/helium-mark.png',
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('shell.home')), findsNothing);
 
     await tester.tap(find.byKey(const Key('welcome.new')));

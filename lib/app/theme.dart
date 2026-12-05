@@ -76,46 +76,44 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
           : HeliumColors.background,
       foregroundColor: scheme.onSurface,
       elevation: 0,
-      centerTitle: false,
+      centerTitle: true,
       titleTextStyle: TextStyle(
-        fontSize: 20,
+        fontSize: 19,
         fontWeight: FontWeight.w700,
         fontFamily: 'Vazirmatn',
-        color: scheme.onSurface,
+        color: dark ? const Color(0xFFE8F2EB) : const Color(0xFF0B6739),
       ),
     ),
     cardTheme: CardThemeData(
       color: scheme.surface,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: dark ? const Color(0xFF33473C) : const Color(0xFFDCE7E0),
-        ),
+        borderRadius: BorderRadius.circular(23),
+        side: BorderSide(color: dark ? const Color(0xFF33483B) : Colors.white),
       ),
       margin: const EdgeInsets.only(bottom: 12),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: scheme.surface,
+      fillColor: dark ? const Color(0xFF25392D) : const Color(0xFFFBFDFB),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: dark ? const Color(0xFF33473C) : const Color(0xFFD5E2DA),
+          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDCE7DF),
         ),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: dark ? const Color(0xFF33473C) : const Color(0xFFD5E2DA),
+          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDCE7DF),
         ),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        minimumSize: const Size.fromHeight(48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         textStyle: const TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,
@@ -125,13 +123,13 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        minimumSize: const Size.fromHeight(48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: scheme.surface,
-      indicatorColor: HeliumColors.mint,
+      backgroundColor: dark ? const Color(0xFF22362A) : const Color(0xFFFCFEFD),
+      indicatorColor: const Color(0xFFE3F3E8),
       labelTextStyle: WidgetStateProperty.all(
         const TextStyle(
           fontSize: 12,
@@ -142,7 +140,7 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
     ),
     listTileTheme: const ListTileThemeData(minTileHeight: 56),
     chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
     ),
   );
 }

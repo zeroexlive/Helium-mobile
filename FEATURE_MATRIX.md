@@ -8,7 +8,8 @@ Honest status against the design kit (89 screens / 944 controls).
 | First-run setup wizard | Implemented | welcome→business→fiscal→warehouse→admin→recovery (protected)→backup/appearance→review→success; atomic creation; no sample data |
 | Login / security | Implemented | Argon2id, recovery key (verifier only), throttling, remove/set/change password; lock-on-background timeout not yet |
 | Shell 5 tabs | Implemented | Home/Operations/Reports/Inventory/My Account, per-branch stacks |
-| Dashboard | Implemented | net sales, gross profit, AR/AP, cash/bank, stock value, low stock, pending cheques, recent documents — all from DB |
+| Dashboard | Implemented | reference layout: mint hero + welcome illustration, search pill, round tiles, quick actions, tinted summary metrics, latest activity — all values from DB |
+| Provided kit assets | Implemented | all 41 kit SVGs in assets/icons (used via KitIcon; no Material icons), tokens.json, kit PNGs (mark, original logo, welcome, plant, coins, boxes, calculator, chart-board, receipt-success, app-icon-256) as base64 text in tool/assets_b64, materialized by tool/materialize_assets.py in CI/local; launcher icon from app-icon-256; invoice-qr-sample excluded as fictional sample data. See docs/REFERENCE_FIDELITY.md for per-screen status/gaps |
 | Contacts | Implemented | CRUD, archive, search (normalized), balances, documents, quick sale/purchase/receive/pay |
 | Products/services | Implemented | CRUD, archive, SKU/barcode uniqueness, low-stock, Kardex link |
 | Sales/purchases | Implemented | draft/post, lines, discount, tax %, totals, negative-stock rejection, void by reversal, duplicate |

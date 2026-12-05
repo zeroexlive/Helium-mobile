@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
@@ -81,7 +82,7 @@ class _LoginPageState extends State<LoginPage> {
           padding: const EdgeInsets.all(24),
           children: [
             const SizedBox(height: 40),
-            const Center(child: BrandMark(size: 88)),
+            const BrandHeader(),
             const SizedBox(height: 20),
             Text(
               app.business == null
@@ -164,7 +165,7 @@ class AccountSelectPage extends StatelessWidget {
               (u) => Card(
                 child: ListTile(
                   key: Key('no-password.select.${ri(u, 'id')}'),
-                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  leading: const CircleAvatar(child: KitIcon('user')),
                   title: Text(rs(u, 'display_name')),
                   subtitle: Text(rs(u, 'username')),
                   onTap: () {
@@ -399,7 +400,7 @@ class _SecurityPageState extends State<SecurityPage> {
         children: [
           Card(
             child: ListTile(
-              leading: Icon(isProtected ? Icons.lock : Icons.lock_open),
+              leading: KitIcon(isProtected ? 'lock' : 'shield'),
               title: Text(
                 isProtected
                     ? tr(

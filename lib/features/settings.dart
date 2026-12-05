@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../widgets/kit_assets.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -20,52 +21,52 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    final items = <(String, IconData, String, String, String)>[
+    final items = <(String, String, String, String, String)>[
       (
         'settings.appearance',
-        Icons.palette_outlined,
+        'moon',
         'ظاهر و زبان',
         'Appearance & language',
         '/appearance',
       ),
       (
         'settings.security',
-        Icons.lock_outline,
+        'lock',
         'امنیت و ورود',
         'Security & login',
         '/security',
       ),
       (
         'settings.backup',
-        Icons.backup_outlined,
+        'download',
         'پشتیبان‌گیری و بازیابی',
         'Backup & restore',
         '/backup',
       ),
       (
         'settings.users',
-        Icons.people_outline,
+        'users',
         'کاربران و دسترسی',
         'Users & access',
         '/users',
       ),
       (
         'settings.audit',
-        Icons.history,
+        'calendar',
         'تاریخچه اصلاحات',
         'Audit history',
         '/audit',
       ),
       (
         'settings.accounts',
-        Icons.account_tree_outlined,
+        'book',
         'کدینگ حساب‌ها',
         'Chart of accounts',
         '/accounts',
       ),
       (
         'settings.journal',
-        Icons.menu_book_outlined,
+        'book',
         'اسناد حسابداری',
         'Journal entries',
         '/journal',
@@ -80,9 +81,9 @@ class SettingsPage extends StatelessWidget {
               (it) => Card(
                 child: ListTile(
                   key: Key(it.$1),
-                  leading: CircleAvatar(child: Icon(it.$2)),
+                  leading: CircleAvatar(child: KitIcon(it.$2)),
                   title: Text(tr(fa, it.$3, it.$4)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: KitIcon('chevron'),
                   onTap: () => context.push(it.$5),
                 ),
               ),
@@ -233,7 +234,7 @@ class _AppearancePageState extends State<AppearancePage> {
                           : null,
                     ),
                     child: _accentIndex == i
-                        ? const Icon(Icons.check, color: Colors.white)
+                        ? KitIcon('check', color: Colors.white)
                         : null,
                   ),
                 ),
@@ -349,7 +350,7 @@ class UsersPage extends StatelessWidget {
             ...rows.map(
               (u) => Card(
                 child: ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  leading: const CircleAvatar(child: KitIcon('user')),
                   title: Text(rs(u, 'display_name')),
                   subtitle: Text(
                     '${rs(u, 'username')} • ${rs(u, 'role')} • ${rs(u, 'protection') == 'password' ? tr(fa, 'محافظت‌شده', 'Protected') : tr(fa, 'بدون رمز', 'No password')}',
@@ -359,7 +360,7 @@ class UsersPage extends StatelessWidget {
             ),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.info_outline),
+                leading: KitIcon('info'),
                 title: Text(
                   tr(
                     fa,
@@ -435,7 +436,7 @@ class BackupPage extends StatelessWidget {
         children: [
           Card(
             child: ListTile(
-              leading: const Icon(Icons.warning_amber_outlined),
+              leading: KitIcon('info'),
               title: Text(
                 tr(
                   fa,
@@ -451,7 +452,7 @@ class BackupPage extends StatelessWidget {
           FilledButton.icon(
             key: const Key('backup.export'),
             onPressed: () => exportBackupFlow(context),
-            icon: const Icon(Icons.ios_share),
+            icon: KitIcon('share'),
             label: Text(
               tr(fa, 'ساخت و اشتراک نسخه پشتیبان', 'Create & share backup'),
             ),
@@ -460,7 +461,7 @@ class BackupPage extends StatelessWidget {
           OutlinedButton.icon(
             key: const Key('backup.restore'),
             onPressed: () => restoreBackupFlow(context),
-            icon: const Icon(Icons.restore),
+            icon: KitIcon('download'),
             label: Text(
               tr(fa, 'بازیابی از فایل پشتیبان', 'Restore from backup file'),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
@@ -213,7 +214,7 @@ class ReportPage extends StatelessWidget {
                   key: Key('report.ledger.${rs(a, 'code')}'),
                   title: Text('${rs(a, 'code')} ${rs(a, 'name')}'),
                   subtitle: Text(rs(a, 'grp')),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: KitIcon('chevron'),
                   onTap: () => context.push('/ledger/${rs(a, 'code')}'),
                 ),
               ),
@@ -337,7 +338,7 @@ class JournalsPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('journal.new'),
         onPressed: () => context.push('/journal-edit'),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'سند دستی', 'Manual journal')),
       ),
       body: AsyncView<List<DbRow>>(
@@ -567,7 +568,7 @@ class _JournalEditPageState extends State<JournalEditPage> {
                               ),
                               IconButton(
                                 key: Key('journal-edit.line.$i.remove'),
-                                icon: const Icon(Icons.delete_outline),
+                                icon: KitIcon('close'),
                                 onPressed: _lines.length <= 2
                                     ? null
                                     : () => setState(
@@ -584,7 +585,7 @@ class _JournalEditPageState extends State<JournalEditPage> {
                 OutlinedButton.icon(
                   key: const Key('journal-edit.add-line'),
                   onPressed: () => setState(() => _lines.add(_JournalLine())),
-                  icon: const Icon(Icons.add),
+                  icon: KitIcon('plus'),
                   label: Text(tr(fa, 'افزودن ردیف', 'Add line')),
                 ),
                 const SizedBox(height: 12),
@@ -645,13 +646,7 @@ class InventoryPage extends StatelessWidget {
               return Card(
                 child: ListTile(
                   key: Key('inventory.open.${ri(r, 'product_id')}'),
-                  leading: CircleAvatar(
-                    child: Icon(
-                      low
-                          ? Icons.warning_amber_outlined
-                          : Icons.inventory_2_outlined,
-                    ),
-                  ),
+                  leading: CircleAvatar(child: KitIcon(low ? 'info' : 'box')),
                   title: Text(rs(r, 'product_name')),
                   subtitle: Text(
                     '${rs(r, 'warehouse_name')} • ${formatQty(ri(r, 'qty_milli'), fa: fa)} ${rs(r, 'product_unit')}${low ? ' • ${tr(fa, 'کم‌موجود', 'Low stock')}' : ''}',

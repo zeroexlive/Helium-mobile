@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
@@ -29,7 +30,7 @@ class PaymentsPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('payments.new'),
         onPressed: () => context.push('/payment-edit/receipt'),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'عملیات جدید', 'New operation')),
       ),
       body: AsyncView<List<DbRow>>(
@@ -49,7 +50,7 @@ class PaymentsPage extends StatelessWidget {
               return Card(
                 child: ListTile(
                   key: Key('payments.open.${ri(p, 'id')}'),
-                  leading: const CircleAvatar(child: Icon(Icons.payments)),
+                  leading: const CircleAvatar(child: KitIcon('wallet')),
                   title: Text(
                     '${paymentKindLabel(fa, rs(p, 'kind'))}${rs(p, 'category').isEmpty ? '' : ' — ${rs(p, 'category')}'}',
                   ),
@@ -68,7 +69,7 @@ class PaymentsPage extends StatelessWidget {
                       MoneyText(ri(p, 'amount')),
                       IconButton(
                         key: Key('payments.delete.${ri(p, 'id')}'),
-                        icon: const Icon(Icons.delete_outline),
+                        icon: KitIcon('close'),
                         onPressed: () async {
                           final ok = await confirmDialog(
                             context,
@@ -285,7 +286,7 @@ class ChequesPage extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('cheques.new'),
         onPressed: () => context.push('/cheque-edit'),
-        icon: const Icon(Icons.add),
+        icon: KitIcon('plus'),
         label: Text(tr(fa, 'چک جدید', 'New cheque')),
       ),
       body: AsyncView<List<DbRow>>(
@@ -306,9 +307,7 @@ class ChequesPage extends StatelessWidget {
               return Card(
                 child: ListTile(
                   key: Key('cheques.open.${ri(ch, 'id')}'),
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.account_balance_wallet_outlined),
-                  ),
+                  leading: const CircleAvatar(child: KitIcon('wallet')),
                   title: Text(
                     '${rs(ch, 'kind') == 'received' ? tr(fa, 'چک دریافتی', 'Received cheque') : tr(fa, 'چک پرداختی', 'Issued cheque')} ${rs(ch, 'number')}',
                   ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../widgets/kit_assets.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../app/theme.dart';
 import '../core/format.dart';
 import '../core/security.dart';
 import '../core/strings.dart';
@@ -18,47 +20,58 @@ class WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
+    // Reference: pages/on-welcome.html + screens/on-welcome.png
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              const Center(child: BrandMark(size: 96)),
-              const SizedBox(height: 24),
-              Text(
-                tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            const BrandHeader(),
+            const SizedBox(height: 24),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: const LinearProgressIndicator(
+                value: 0.14,
+                minHeight: 6,
+                backgroundColor: Color(0xFFDBE9E5),
+                color: HeliumColors.primary,
               ),
-              const SizedBox(height: 12),
-              Text(
-                tr(
-                  fa,
-                  'حسابداری و انبارداری کاملاً آفلاین روی همین دستگاه. '
-                      'برای شروع، یک کسب‌وکار جدید بسازید یا نسخه '
-                      'پشتیبان خود را بازیابی کنید.',
-                  'Fully offline accounting and inventory on this '
-                      'device. Create a new business or restore a backup.',
-                ),
-                textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
+              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                fa,
+                'برای شروع، یک کسب‌وکار جدید بسازید یا نسخه پشتیبان خود را بازیابی کنید.',
+                'To start, create a new business or restore your backup.',
               ),
-              const Spacer(),
-              FilledButton(
-                key: const Key('welcome.new'),
-                onPressed: () => context.push('/setup'),
-                child: Text(tr(fa, 'راه‌اندازی کسب‌وکار', 'Set up a business')),
+              style: const TextStyle(color: HeliumColors.muted),
+            ),
+            const SizedBox(height: 15),
+            NoticeBox(
+              tr(
+                fa,
+                'تمام اطلاعات روی دستگاه شما باقی می‌ماند.',
+                'All your data stays on this device.',
               ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                key: const Key('welcome.restore'),
-                onPressed: () => restoreBackupFlow(context),
-                child: Text(tr(fa, 'بازیابی نسخه پشتیبان', 'Restore a backup')),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              key: const Key('welcome.new'),
+              onPressed: () => context.push('/setup'),
+              child: Text(tr(fa, 'راه‌اندازی کسب‌وکار', 'Set up a business')),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              key: const Key('welcome.restore'),
+              onPressed: () => restoreBackupFlow(context),
+              child: Text(tr(fa, 'بازیابی نسخه پشتیبان', 'Restore a backup')),
+            ),
+          ],
         ),
       ),
     );
@@ -300,7 +313,7 @@ class _SetupPageState extends State<SetupPage> {
             ? const SizedBox.shrink()
             : IconButton(
                 key: const Key('setup.back'),
-                icon: const Icon(Icons.arrow_back),
+                icon: KitIcon('back'),
                 onPressed: _back,
               ),
       ),
@@ -540,7 +553,7 @@ class _SetupPageState extends State<SetupPage> {
           ),
           OutlinedButton.icon(
             key: const Key('recovery-key.copy'),
-            icon: const Icon(Icons.copy),
+            icon: KitIcon('share'),
             label: Text(tr(fa, 'کپی کلید', 'Copy key')),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: _recoveryKey));
@@ -654,7 +667,9 @@ class _SetupPageState extends State<SetupPage> {
         ];
       default:
         return [
-          const Center(child: BrandMark(size: 96)),
+          const Center(
+            child: KitImage('receipt-success', width: 160, height: 129),
+          ),
           const SizedBox(height: 20),
           Text(
             tr(

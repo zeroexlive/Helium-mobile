@@ -7,6 +7,7 @@ import '../app/theme.dart';
 import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/repository.dart';
+import 'kit_assets.dart';
 
 extension Ctx on BuildContext {
   AppController get app =>
@@ -66,59 +67,120 @@ Future<bool> confirmDialog(
   return result ?? false;
 }
 
-/// Helium brand mark drawn as vector shapes (no binary asset needed):
-/// green rounded tile with a white H, matching the kit mark.
+/// Helium brand mark: the provided kit asset
+/// (assets/images/helium-mark.png), as in every reference header
+/// and onboarding brand block.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 72});
   final double size;
 
   @override
+  Widget build(BuildContext context) =>
+      KitImage('helium-mark', width: size, height: size);
+}
+
+/// Reference brand block (.brand): kit mark 76dp, "Helium" 32sp,
+/// offline subtitle — onboarding and login headers.
+class BrandHeader extends StatelessWidget {
+  const BrandHeader({super.key, this.markSize = 76});
+  final double markSize;
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: HeliumColors.primary,
-        borderRadius: BorderRadius.circular(size * 0.28),
-      ),
-      child: CustomPaint(painter: _MarkPainter()),
+    return Column(
+      children: [
+        BrandMark(size: markSize),
+        const Text(
+          'Helium',
+          style: TextStyle(
+            fontSize: 32,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Vazirmatn',
+          ),
+        ),
+        Text(
+          tr(
+            context.fa,
+            'حسابداری و انبارداری آفلاین',
+            'Offline accounting & inventory',
+          ),
+          style: const TextStyle(fontSize: 12, color: HeliumColors.muted),
+        ),
+      ],
     );
   }
 }
 
-class _MarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white;
-    final s = size.width / 40;
-    void bar(double x, double y, double w, double h) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x * s, y * s, w * s, h * s),
-          Radius.circular(2 * s),
-        ),
-        paint,
-      );
-    }
-
-    bar(9, 9, 7, 22);
-    bar(21, 9, 10, 9);
-    bar(21, 22, 10, 9);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key});
+/// Reference notice pill (.notice): mint background, green text.
+class NoticeBox extends StatelessWidget {
+  const NoticeBox(this.text, {super.key});
   final String text;
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF19433E) : const Color(0xFFE8F5EB),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: dark ? const Color(0xFFD0F0E7) : const Color(0xFF0B6739),
+        ),
+      ),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(
+    this.text, {
+    super.key,
+    this.linkText,
+    this.onLink,
+    this.linkKey,
+  });
+  final String text;
+  final String? linkText;
+  final VoidCallback? onLink;
+  final Key? linkKey;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 10),
-      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+      padding: const EdgeInsets.only(top: 18, bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'Vazirmatn',
+              ),
+            ),
+          ),
+          if (linkText != null)
+            TextButton(
+              key: linkKey,
+              onPressed: onLink,
+              child: Text(
+                linkText!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: HeliumColors.primary,
+                  fontFamily: 'Vazirmatn',
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -135,11 +197,7 @@ class EmptyState extends StatelessWidget {
       child: Center(
         child: Column(
           children: [
-            Icon(
-              Icons.inbox_outlined,
-              size: 48,
-              color: Theme.of(context).colorScheme.outline,
-            ),
+            const KitImage('plant', width: 96, height: 84),
             const SizedBox(height: 12),
             Text(
               tr(context.fa, faText, enText),
@@ -209,19 +267,27 @@ class TextFieldX extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Reference form pattern: bold 12sp label above a radius-15 field.
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        obscureText: obscure,
-        maxLines: maxLines,
-        onChanged: onChanged,
-        textDirection: textDirection,
-        decoration: InputDecoration(
-          labelText: tr(context.fa, labelFa, labelEn),
-          suffixIcon: suffixIcon,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context.fa, labelFa, labelEn),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 5),
+          TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            obscureText: obscure,
+            maxLines: maxLines,
+            onChanged: onChanged,
+            textDirection: textDirection,
+            decoration: InputDecoration(suffixIcon: suffixIcon),
+          ),
+        ],
       ),
     );
   }
@@ -257,7 +323,10 @@ class _PasswordFieldState extends State<PasswordField> {
       textDirection: TextDirection.ltr,
       suffixIcon: IconButton(
         key: Key('${widget.actionId}.visibility'),
-        icon: Icon(_visible ? Icons.visibility_off : Icons.visibility),
+        icon: KitIcon(
+          'eye',
+          color: _visible ? HeliumColors.primary : HeliumColors.muted,
+        ),
         onPressed: () => setState(() => _visible = !_visible),
       ),
     );
@@ -328,23 +397,27 @@ class MetricCard extends StatelessWidget {
     required this.titleEn,
     required this.value,
     required this.icon,
+    this.tint,
     this.route,
     this.actionId,
   });
   final String titleFa;
   final String titleEn;
   final Widget value;
-  final IconData icon;
+  final String icon;
+  final Color? tint;
   final String? route;
   final String? actionId;
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
+      color: dark ? null : (tint ?? const Color(0xFFEEF8F0)),
       child: InkWell(
         key: actionId == null ? null : Key(actionId!),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(23),
         onTap: route == null ? null : () => context.push(route!),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -356,10 +429,12 @@ class MetricCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: HeliumColors.mint,
+                      color: dark
+                          ? const Color(0xFF284A35)
+                          : Colors.white.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(icon, color: HeliumColors.primary, size: 20),
+                    child: KitIcon(icon, size: 20),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -401,7 +476,24 @@ class SearchField extends StatelessWidget {
         onChanged: onChanged,
         decoration: InputDecoration(
           hintText: tr(context.fa, 'جستجو…', 'Search…'),
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Padding(
+            padding: EdgeInsets.all(13),
+            child: KitIcon('search', size: 21),
+          ),
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surface,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(32),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(32),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(32),
+            borderSide: const BorderSide(color: HeliumColors.primary),
+          ),
         ),
       ),
     );
