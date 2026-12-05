@@ -1,9 +1,5 @@
 name: Android APK
 
-# Builds the Helium Android release APK and publishes it on the
-# GitHub Releases page. Runs on push to main (publishes/updates the
-# v0.1.0 release), on v* tag pushes (publishes that tag), or manually
-# (Actions -> Android APK -> Run workflow, choose a tag).
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,24 +30,40 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Flutter (pinned stable)
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.2"
           channel: stable
           cache: true
 
-      - name: Set up Gradle (generates the wrapper jar)
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Create Android local.properties
+        shell: bash
+        run: |
+          mkdir -p android
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$sdk" ]; then
+            echo "Android SDK path is not set."
+            exit 1
+          fi
+          if [ -z "$FLUTTER_ROOT" ]; then
+            echo "FLUTTER_ROOT is not set."
+            exit 1
+          fi
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$sdk" "$FLUTTER_ROOT" > android/local.properties
+          test -f android/local.properties
 
       - name: Generate Gradle wrapper
         working-directory: android
         run: gradle wrapper --gradle-version 9.5.0
 
-      - name: Fetch pinned Vazirmatn fonts (build time only)
+      - name: Fetch pinned Vazirmatn fonts
         run: sh tool/fetch_fonts.sh
 
-      - name: Generate launcher icons from text source
+      - name: Generate launcher icons
         run: python3 tool/generate_icon.py
 
       - name: Install dependencies
@@ -77,8 +90,11 @@ jobs:
               tag="v0.1.0"
             fi
           fi
+
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Helium-mobile-${tag}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/Helium-mobile-${tag}.apk"
+
           ls -lh dist
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "path=dist/Helium-mobile-${tag}.apk" >> "$GITHUB_OUTPUT"
