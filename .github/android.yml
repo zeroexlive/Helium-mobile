@@ -1,9 +1,8 @@
 name: Android APK
 
 # Builds the Helium Android release APK and publishes it on the
-# GitHub Releases page. Runs on push to main (publishes/updates the
-# v0.1.0 release), on v* tag pushes (publishes that tag), or manually
-# (Actions -> Android APK -> Run workflow, choose a tag).
+# GitHub Releases page. Runs on push to main, on v* tag pushes,
+# or manually from Actions.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +22,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,14 +40,21 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Set up Gradle (generates the wrapper jar)
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      # settings.gradle.kts needs these values before Gradle can run.
+      - name: Create Android local.properties
+        working-directory: android
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          echo "flutter.sdk=$FLUTTER_ROOT" >> local.properties
 
       - name: Generate Gradle wrapper
         working-directory: android
         run: gradle wrapper --gradle-version 9.5.0
 
-      - name: Fetch pinned Vazirmatn fonts (build time only)
+      - name: Fetch pinned Vazirmatn fonts
         run: sh tool/fetch_fonts.sh
 
       - name: Generate launcher icons from text source
@@ -77,8 +84,11 @@ jobs:
               tag="v0.1.0"
             fi
           fi
+
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Helium-mobile-${tag}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/Helium-mobile-${tag}.apk"
+
           ls -lh dist
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "path=dist/Helium-mobile-${tag}.apk" >> "$GITHUB_OUTPUT"
