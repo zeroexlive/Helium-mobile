@@ -1,0 +1,19 @@
+.dart_tool/
+.packages
+build/
+*.iml
+.idea/
+# Font binaries are fetched at build time (tool/fetch_fonts.sh / CI),
+# never committed. OFL.txt (text) stays.
+assets/fonts/*.ttf
+# Launcher icon PNGs are generated at build time from tool/generate_icon.py.
+android/app/src/main/res/mipmap-*/ic_launcher.png
+android/app/src/main/res/mipmap-*/ic_launcher_foreground.png
+# Gradle wrapper jar is generated in CI (gradle wrapper); text wrapper
+# files may be committed.
+android/gradle/wrapper/gradle-wrapper.jar
+*.apk
+*.aab
+local.properties
+.flutter-plugins-dependencies
+.flutter-plugins
