@@ -8,7 +8,7 @@ import '../data/db.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_ui.dart';
 import 'catalog.dart' show docKindLabel;
-import 'documents.dart' show DocumentsNavBar, amountDigits, currencyUnit;
+import 'documents.dart' show amountDigits, currencyUnit;
 import 'scanner.dart' show scanCode;
 import 'treasury.dart' show paymentKindLabel;
 
@@ -177,7 +177,7 @@ class _KitListPageState extends State<_KitListPage> {
       backgroundColor: Kit.surfaceOf(context),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
@@ -248,7 +248,6 @@ class _KitListPageState extends State<_KitListPage> {
         }
         return KitPage(
           title: widget.title,
-          bottomNav: const DocumentsNavBar(),
           children: [
             KitSearch(
               fieldKey: Key('$p.search'),
@@ -1064,7 +1063,6 @@ class JournalDetailPage extends StatelessWidget {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'جزئیات سند حسابداری', 'Journal detail'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         AsyncView<(DbRow?, List<DbRow>)>(
           future: () async => (
@@ -1246,7 +1244,6 @@ class _JournalEditPageState extends State<JournalEditPage> {
     ];
     return KitPage(
       title: tr(fa, 'سند حسابداری دستی', 'Manual journal'),
-      bottomNav: const DocumentsNavBar(),
       children: !_loaded
           ? const [
               Padding(
@@ -1371,7 +1368,7 @@ Future<int?> showProductPicker(BuildContext context, List<DbRow> products) {
     isScrollControlled: true,
     backgroundColor: Kit.surfaceOf(context),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheet) {
@@ -1733,7 +1730,6 @@ class _StockAdjustPageState extends State<StockAdjustPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'تعدیل / رسید و حواله', 'Stock adjustment'),
-      bottomNav: const DocumentsNavBar(),
       children: !_loaded
           ? const [
               Padding(
@@ -1915,7 +1911,6 @@ class _StockTransferPageState extends State<StockTransferPage> {
     ];
     return KitPage(
       title: tr(fa, 'انتقال انبار', 'Stock transfer'),
-      bottomNav: const DocumentsNavBar(),
       children: !_loaded
           ? const [
               Padding(
