@@ -20,8 +20,7 @@ import '../widgets/common.dart';
 import '../widgets/kit_ui.dart';
 import '../widgets/kit_assets.dart';
 import 'catalog.dart' show docKindLabel, docStatusLabel;
-import 'documents.dart'
-    show DocumentsNavBar, amountDigits, counterpartyLabel, isInvoiceKind;
+import 'documents.dart' show amountDigits, counterpartyLabel, isInvoiceKind;
 import 'scanner.dart' show scanCode;
 
 enum PaperSize { a4, a5, roll80 }
@@ -219,7 +218,7 @@ Future<Uint8List> buildInvoicePdf(InvoiceSnapshot s, PdfOptions o) async {
                       style: pw.TextStyle(
                         fontSize: base + 4,
                         fontWeight: pw.FontWeight.bold,
-                        color: PdfColor.fromInt(0xFF0B7A3E),
+                        color: PdfColor.fromInt(0xFF087A43),
                       ),
                     ),
                     pw.Text(
@@ -300,7 +299,7 @@ Future<Uint8List> buildInvoicePdf(InvoiceSnapshot s, PdfOptions o) async {
               color: PdfColors.white,
             ),
             headerDecoration: const pw.BoxDecoration(
-              color: PdfColor.fromInt(0xFF0B7A3E),
+              color: PdfColor.fromInt(0xFF087A43),
             ),
             cellStyle: pw.TextStyle(fontSize: base),
             cellAlignment: fa
@@ -428,7 +427,6 @@ class _SnapshotPageState extends State<_SnapshotPage> {
         if (snap.connectionState != ConnectionState.done) {
           return KitPage(
             title: widget.title,
-            bottomNav: const DocumentsNavBar(),
             children: const [
               Padding(
                 padding: EdgeInsets.all(32),
@@ -441,7 +439,6 @@ class _SnapshotPageState extends State<_SnapshotPage> {
         if (snap.hasError || s == null) {
           return KitPage(
             title: widget.title,
-            bottomNav: const DocumentsNavBar(),
             children: [
               KitSection(
                 children: [
@@ -555,7 +552,6 @@ class _InvoicePrintPageState extends State<InvoicePrintPage> {
       title: title,
       builder: (context, s) => KitPage(
         title: title,
-        bottomNav: const DocumentsNavBar(),
         children: [
           DocumentSummarySection(doc: s.doc, lines: s.lines),
           KitButton(
@@ -663,7 +659,6 @@ class _InvoiceQrPageState extends State<InvoiceQrPage> {
         return KitPage(
           title: title,
           backFirst: true,
-          bottomNav: const DocumentsNavBar(),
           children: [
             KitSection(
               title: _docTitle(fa, s.doc),
@@ -904,7 +899,6 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
       return KitPage(
         title: tr(fa, 'تنظیمات خروجی PDF', 'PDF export settings'),
         backFirst: true,
-        bottomNav: const DocumentsNavBar(),
         children: [
           if (!_loaded)
             const Padding(
@@ -946,7 +940,6 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
       title: tr(fa, 'تنظیمات خروجی PDF', 'PDF export settings'),
       backFirst: true,
       onBack: _back,
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'محتوای سند', 'Document content'),
@@ -1046,14 +1039,7 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFFCBD5CF)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x15234B33),
-                  blurRadius: 18,
-                  offset: Offset(0, 4),
-                ),
-              ],
+              border: Border.all(color: const Color(0xFFD3DED5)),
             ),
             clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(
@@ -1065,7 +1051,7 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
                   children: [
                     for (var i = 0; i < _pages.length; i++) ...[
                       if (i > 0)
-                        const Divider(height: 1, color: Color(0xFFCBD5CF)),
+                        const Divider(height: 1, color: Color(0xFFD3DED5)),
                       Image.memory(
                         _pages[i],
                         width: w,
@@ -1085,7 +1071,6 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
       title: tr(fa, 'پیش‌نمایش PDF', 'PDF preview'),
       backFirst: true,
       onBack: _back,
-      bottomNav: const DocumentsNavBar(),
       children: [
         paper,
         KitPair(
@@ -1150,7 +1135,6 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
       title: tr(fa, 'PDF آماده است', 'PDF is ready'),
       backFirst: true,
       onBack: _back,
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'فایل ایجاد شد', 'File created'),
@@ -1190,7 +1174,6 @@ class _InvoicePdfPageState extends State<InvoicePdfPage> {
       title: tr(fa, 'خطای خروجی PDF', 'PDF export error'),
       backFirst: true,
       onBack: _back,
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'فایل ذخیره نشد', 'File was not saved'),

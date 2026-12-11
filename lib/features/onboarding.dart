@@ -32,7 +32,11 @@ class OnbPage extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
+    this.art = false,
   });
+
+  /// Shows the welcome illustration under the brand (on-welcome).
+  final bool art;
   final double progress;
   final String title;
   final String subtitle;
@@ -42,6 +46,7 @@ class OnbPage extends StatelessWidget {
   Widget build(BuildContext context) => KitPage(
     children: [
       const KitBrand(),
+      if (art) const KitWelcomeArt(),
       KitProgress(progress),
       KitBigTitle(title),
       KitParagraph(subtitle),
@@ -54,8 +59,8 @@ BoxDecoration _inputBox(BuildContext context) {
   final dark = Kit.dark(context);
   return BoxDecoration(
     color: dark ? Kit.dInput : Kit.inputFill,
-    borderRadius: BorderRadius.circular(15),
-    border: Border.all(color: dark ? Kit.dInputBorder : Kit.border),
+    borderRadius: BorderRadius.circular(13),
+    border: Border.all(color: dark ? Kit.dInputBorder : Kit.inputBorder),
   );
 }
 
@@ -83,7 +88,7 @@ class OnbCheckField extends StatelessWidget {
       type: MaterialType.transparency,
       child: InkWell(
         key: toggleKey,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(13),
         onTap: () => onChanged(!value),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
@@ -252,6 +257,7 @@ class WelcomePage extends StatelessWidget {
     final fa = context.fa;
     // Reference: pages/on-welcome.html + screens/on-welcome.png
     return OnbPage(
+      art: true,
       progress: 0.14,
       title: tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
       subtitle: tr(
