@@ -7,7 +7,7 @@ import '../data/db.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_ui.dart';
 import 'catalog.dart' show docKindLabel;
-import 'documents.dart' show amountDigits, currencyUnit, DocumentsNavBar;
+import 'documents.dart' show amountDigits, currencyUnit;
 import 'scanner.dart' show scanCode;
 import 'treasury.dart' show ExpensesPage;
 
@@ -123,9 +123,34 @@ String _activityKind(bool fa, String kind) => switch (kind) {
   _ => docKindLabel(fa, kind),
 };
 
-/// Dashboard — kit pages/dashboard.html + screens/dashboard.png:
-/// hero, search pill, round tiles, quick actions, today's summary
-/// metrics, latest activity, notifications and help. Real data only.
+String _greeting(bool fa) {
+  final h = DateTime.now().hour;
+  if (h < 12) return tr(fa, 'صبح بخیر', 'Good morning');
+  if (h < 17) return tr(fa, 'ظهر بخیر', 'Good afternoon');
+  return tr(fa, 'عصر بخیر', 'Good evening');
+}
+
+String _weekdayName(bool fa, DateTime d) {
+  const faNames = [
+    'دوشنبه',
+    'سه‌شنبه',
+    'چهارشنبه',
+    'پنجشنبه',
+    'جمعه',
+    'شنبه',
+    'یکشنبه',
+  ];
+  const enNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return (fa ? faNames : enNames)[d.weekday - 1];
+}
+
+String _iso(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Dashboard — Finance v3 pages/dashboard.html + screens/dashboard.png:
+/// lead, finance card (cash & bank), search bar, round tiles, quick
+/// actions, today's summary metrics, latest activity, notifications,
+/// help and the weekly sales bars. Real data only.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -136,19 +161,40 @@ class HomePage extends StatelessWidget {
     final user = app.currentUser;
     final name = user == null ? '' : rs(user, 'display_name');
     return KitPage(
-      title: tr(fa, 'هلیوم', 'Helium'),
+      title: 'Helium',
+      showBack: false,
+      titleFirst: true,
+      headerAction: KitHeaderButton(
+        key: const Key('dashboard.alerts'),
+        icon: 'bell',
+        label: tr(fa, 'اعلان‌ها', 'Notifications'),
+        onTap: () => _pushRoot(context, const NotificationsPage()),
+      ),
       children: [
-        KitHero(
-          kicker: name.isEmpty
-              ? tr(fa, 'سلام 👋', 'Hello 👋')
-              : tr(fa, 'سلام $name 👋', 'Hello $name 👋'),
-          title: tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
-          subtitle: tr(
-            fa,
-            'امروز به کسب‌وکارتان سر و سامان بدهید.',
-            'Get your business organized today.',
-          ),
-          image: 'welcome-illustration',
+        KitDashboardLead(
+          greeting: name.isEmpty
+              ? _greeting(fa)
+              : tr(fa, '${_greeting(fa)}، $name', '${_greeting(fa)}, $name'),
+          title: tr(fa, 'نمای کلی مالی', 'Financial overview'),
+          tag: tr(fa, 'امروز', 'Today'),
+        ),
+        AsyncView<_CashData>(
+          future: () => _CashData.load(context),
+          builder: (context, c) {
+            String money(int v) => amountDigits(v, fa: fa, toman: app.toman);
+            return KitFinanceCard(
+              label: tr(fa, 'موجودی صندوق و بانک', 'Cash & bank balance'),
+              amount: money(c.balance),
+              unit: currencyUnit(fa, app.toman),
+              rightLabel: tr(fa, 'دریافتی امروز', 'Received today'),
+              rightValue: money(c.inToday),
+              leftLabel: tr(fa, 'پرداختی امروز', 'Paid today'),
+              leftValue: money(c.outToday),
+              linkLabel: tr(fa, 'مشاهده حساب‌ها ←', 'View accounts →'),
+              linkKey: const Key('dashboard.cash'),
+              onLink: () => context.push('/cash'),
+            );
+          },
         ),
         KitSearch(
           large: true,
@@ -309,8 +355,73 @@ class HomePage extends StatelessWidget {
           icon: 'help',
           onPressed: () => _pushRoot(context, const HelpPage()),
         ),
+        KitSectionHead(
+          tr(fa, 'روند فروش هفته', 'Weekly sales trend'),
+          action: tr(fa, 'گزارش کامل', 'Full report'),
+          actionKey: const Key('dashboard.sales-chart'),
+          onAction: () => context.push('/report/sales'),
+        ),
+        AsyncView<List<(DateTime, int)>>(
+          future: () => _weekSales(context),
+          builder: (context, days) {
+            final max = days.fold<int>(0, (m, d) => d.$2 > m ? d.$2 : m);
+            return KitSection(
+              children: [
+                Semantics(
+                  label: tr(fa, 'فروش هفت روز اخیر', 'Sales, last 7 days'),
+                  child: KitBars(
+                    values: [for (final d in days) max <= 0 ? 0.0 : d.$2 / max],
+                    startLabel: _weekdayName(fa, days.first.$1),
+                    endLabel: _weekdayName(fa, days.last.$1),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ],
     );
+  }
+}
+
+/// Posted sales totals for the last 7 days (oldest first).
+Future<List<(DateTime, int)>> _weekSales(BuildContext context) async {
+  final repo = context.app.repo;
+  final today = DateTime.now();
+  final days = [
+    for (var i = 6; i >= 0; i--)
+      DateTime(today.year, today.month, today.day).subtract(Duration(days: i)),
+  ];
+  final rows = await repo.q(
+    "SELECT date, COALESCE(SUM(total),0) AS t FROM documents "
+    "WHERE kind='sale' AND status='posted' AND date>=? AND date<=? "
+    'GROUP BY date',
+    [_iso(days.first), _iso(days.last)],
+  );
+  final byDate = {for (final r in rows) rs(r, 'date'): ri(r, 't')};
+  return [for (final d in days) (d, byDate[_iso(d)] ?? 0)];
+}
+
+/// Cash & bank (account 1100) balance and today's movements.
+class _CashData {
+  const _CashData(this.balance, this.inToday, this.outToday);
+  final int balance;
+  final int inToday;
+  final int outToday;
+
+  static Future<_CashData> load(BuildContext context) async {
+    final repo = context.app.repo;
+    final rows = await repo.q(
+      'SELECT COALESCE(SUM(jl.debit-jl.credit),0) AS bal, '
+      'COALESCE(SUM(CASE WHEN je.date=? THEN jl.debit ELSE 0 END),0) AS i, '
+      'COALESCE(SUM(CASE WHEN je.date=? THEN jl.credit ELSE 0 END),0) AS o '
+      'FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id '
+      'JOIN journal_entries je ON je.id=jl.journal_id '
+      "WHERE a.code='1100'",
+      [todayIso(), todayIso()],
+    );
+    final r = rows.first;
+    return _CashData(ri(r, 'bal'), ri(r, 'i'), ri(r, 'o'));
   }
 }
 
@@ -373,8 +484,8 @@ const _dueChequesSql =
     "WHERE ch.status='pending' AND ch.due_date <= date(?, '+7 day') "
     'ORDER BY ch.due_date';
 
-/// Pushes a kit sub-screen above the shell (it carries its own
-/// [DocumentsNavBar], like the top-level routes do).
+/// Pushes a kit sub-screen above the shell (stack screens have no
+/// bottom nav in v3, like the top-level routes).
 Future<T?> _pushRoot<T>(BuildContext context, Widget page) => Navigator.of(
   context,
   rootNavigator: true,
@@ -584,7 +695,6 @@ class MorePage extends StatelessWidget {
     void push(String route) => context.push(route);
     return KitPage(
       title: tr(fa, 'بیشتر', 'More'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'عملیات و مدیریت', 'Operations & management'),
@@ -1112,7 +1222,6 @@ class _ReturnsPageState extends State<ReturnsPage> {
     String money(int v) => amountDigits(v, fa: fa, toman: app.toman);
     return KitPage(
       title: tr(fa, 'مرجوعی', 'Returns'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSearch(
           fieldKey: const Key('returns.search'),
@@ -1310,7 +1419,6 @@ class NotificationsPage extends StatelessWidget {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'اعلان‌ها', 'Notifications'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         AsyncView<({int low, int overdue, int cheques, String seen})>(
           future: () async {
@@ -1423,7 +1531,6 @@ class _SearchPageState extends State<SearchPage> {
     final q = _query.text.trim();
     return KitPage(
       title: tr(fa, 'جست‌وجوی سراسری', 'Global search'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitField(
           label: tr(fa, 'جست‌وجو', 'Search'),
@@ -1565,7 +1672,6 @@ class HelpPage extends StatelessWidget {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'راهنمای آفلاین', 'Offline help'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'راهنمای سریع', 'Quick guide'),
