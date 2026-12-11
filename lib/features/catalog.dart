@@ -751,6 +751,7 @@ class _ContactEditPageState extends State<ContactEditPage> {
   final _nationalId = TextEditingController();
   final _address = TextEditingController();
   final _notes = TextEditingController();
+  final _creditLimit = TextEditingController(text: '0');
 
   /// customer | supplier | both
   String _type = 'customer';
@@ -774,6 +775,8 @@ class _ContactEditPageState extends State<ContactEditPage> {
             _nationalId.text = rs(c, 'national_id');
             _address.text = rs(c, 'address');
             _notes.text = rs(c, 'notes');
+            final limit = ri(c, 'credit_limit');
+            _creditLimit.text = '${context.app.toman ? limit ~/ 10 : limit}';
             final cu = rb(c, 'is_customer');
             final su = rb(c, 'is_supplier');
             _type = cu && su ? 'both' : (su ? 'supplier' : 'customer');
@@ -797,6 +800,7 @@ class _ContactEditPageState extends State<ContactEditPage> {
       _nationalId,
       _address,
       _notes,
+      _creditLimit,
     ]) {
       c.dispose();
     }
@@ -805,9 +809,11 @@ class _ContactEditPageState extends State<ContactEditPage> {
 
   Future<void> _save() async {
     final app = context.app;
+    final creditLimit = parseMoney(_creditLimit.text, toman: app.toman) ?? 0;
     setState(() => _busy = true);
     try {
       await app.repo.saveContact({
+        'credit_limit': creditLimit,
         'id': widget.id,
         'name': _name.text,
         'code': _code.text,
@@ -885,6 +891,15 @@ class _ContactEditPageState extends State<ContactEditPage> {
                 hint: tr(fa, 'نام شرکت', 'Company'),
                 fieldKey: const Key('contact-edit.company'),
                 controller: _company,
+              ),
+              KitField(
+                label:
+                    '${tr(fa, 'سقف اعتبار', 'Credit limit')} (${currencyUnit(fa, context.app.toman)})',
+                hint: tr(fa, 'سقف اعتبار', 'Credit limit'),
+                fieldKey: const Key('contact-edit.credit-limit'),
+                controller: _creditLimit,
+                keyboardType: TextInputType.number,
+                ltr: true,
               ),
               KitField(
                 label: tr(fa, 'کد شخص', 'Contact code'),
@@ -1107,6 +1122,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
   final _sale = TextEditingController();
   final _taxPct = TextEditingController(text: '0');
   final _lowStock = TextEditingController(text: '0');
+  final _note = TextEditingController();
   String _unit = 'عدد';
   bool _service = false;
   int _gen = 0;
@@ -1138,6 +1154,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
             _taxPct.text = '${ri(p, 'tax_bps') / 100}';
             _lowStock.text = formatQty(ri(p, 'low_stock_milli'), fa: false);
             _service = rb(p, 'is_service');
+            _note.text = rs(p, 'note');
             _gen++;
           }
           _loaded = true;
@@ -1159,6 +1176,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
       _sale,
       _taxPct,
       _lowStock,
+      _note,
     ]) {
       c.dispose();
     }
@@ -1185,6 +1203,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
         'sale_price': sale,
         'tax_bps': taxBps,
         'low_stock_milli': parseQty(_lowStock.text) ?? 0,
+        'note': _note.text,
       });
       app.bump();
       if (mounted) context.pop();
@@ -1322,6 +1341,12 @@ class _ProductEditPageState extends State<ProductEditPage> {
                   ),
                   ltr: true,
                 ),
+              KitField(
+                label: tr(fa, 'یادداشت', 'Note'),
+                hint: tr(fa, 'یادداشت', 'Note'),
+                fieldKey: const Key('product-edit.note'),
+                controller: _note,
+              ),
               KitField(
                 label: tr(fa, 'دسته‌بندی', 'Category'),
                 hint: tr(fa, 'دسته‌بندی', 'Category'),
@@ -1545,6 +1570,8 @@ class _EditSheet extends StatefulWidget {
     required this.prefix,
     required this.archiveKey,
     this.kind,
+    this.kindItems,
+    this.code,
     this.archived,
   });
   final String title;
@@ -1555,6 +1582,12 @@ class _EditSheet extends StatefulWidget {
 
   /// For cash accounts: the selected kind (cash | bank), edited in place.
   final ValueNotifier<String>? kind;
+
+  /// Options for [kind]; defaults to cash / bank.
+  final List<(String, String)>? kindItems;
+
+  /// For warehouses: the warehouse code.
+  final TextEditingController? code;
 
   /// Null for a new row; otherwise its archived flag.
   final bool? archived;
@@ -1580,6 +1613,14 @@ class _EditSheetState extends State<_EditSheet> {
           shrinkWrap: true,
           children: [
             KitH2(widget.title),
+            if (widget.code != null)
+              KitField(
+                label: tr(fa, 'کد', 'Code'),
+                hint: tr(fa, 'کد', 'Code'),
+                fieldKey: Key('${widget.prefix}.code'),
+                controller: widget.code!,
+                ltr: true,
+              ),
             KitField(
               label: widget.nameLabel,
               fieldKey: Key('${widget.prefix}.name'),
@@ -1590,10 +1631,12 @@ class _EditSheetState extends State<_EditSheet> {
                 fieldKey: Key('${widget.prefix}.kind'),
                 label: tr(fa, 'نوع', 'Type'),
                 value: kind.value,
-                items: [
-                  ('cash', tr(fa, 'نقد', 'Cash')),
-                  ('bank', tr(fa, 'بانک', 'Bank')),
-                ],
+                items:
+                    widget.kindItems ??
+                    [
+                      ('cash', tr(fa, 'نقد', 'Cash')),
+                      ('bank', tr(fa, 'بانک', 'Bank')),
+                    ],
                 onChanged: (v) {
                   if (v != null) setState(() => kind.value = v);
                 },
@@ -1655,10 +1698,17 @@ class _WarehousesPageState extends State<WarehousesPage> {
     );
   }
 
-  Future<void> _edit(int? id, String name, bool archived) async {
+  Future<void> _edit(DbRow? w, bool archived) async {
     final fa = context.fa;
     final app = context.app;
-    final controller = TextEditingController(text: name);
+    final id = w == null ? null : ri(w, 'id');
+    final controller = TextEditingController(
+      text: w == null ? '' : rs(w, 'name'),
+    );
+    final code = TextEditingController(text: w == null ? '' : rs(w, 'code'));
+    final sellable = ValueNotifier<String>(
+      w == null || rb(w, 'sellable') ? '1' : '0',
+    );
     final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1669,17 +1719,32 @@ class _WarehousesPageState extends State<WarehousesPage> {
             : tr(fa, 'ویرایش انبار', 'Edit warehouse'),
         nameLabel: tr(fa, 'نام انبار', 'Warehouse name'),
         name: controller,
+        code: code,
+        kind: sellable,
+        kindItems: [
+          ('1', tr(fa, 'قابل فروش', 'Sellable')),
+          ('0', tr(fa, 'غیرقابل فروش', 'Not sellable')),
+        ],
         prefix: 'warehouse-edit',
         archiveKey: Key('warehouses.archive.${id ?? 0}'),
         archived: id == null ? null : archived,
       ),
     );
     final text = controller.text;
+    final codeText = normalizeDigits(code.text);
+    final isSellable = sellable.value == '1';
     controller.dispose();
+    code.dispose();
+    sellable.dispose();
     if (action == null || !mounted) return;
     try {
       if (action == 'save') {
-        await app.repo.saveWarehouse(id, text);
+        await app.repo.saveWarehouse(
+          id,
+          text,
+          code: codeText,
+          sellable: isSellable,
+        );
       } else if (id != null) {
         await app.repo.setWarehouseArchived(id, action == 'archive');
       }
@@ -1735,7 +1800,7 @@ class _WarehousesPageState extends State<WarehousesPage> {
             if (v != null) setState(() => _sort = v);
           },
           newLabel: tr(fa, 'انبار جدید', 'New warehouse'),
-          onNew: () => _edit(null, '', false),
+          onNew: () => _edit(null, false),
         ),
         _Loaded<_WarehousesData>(
           cache: _cache,
@@ -1749,7 +1814,8 @@ class _WarehousesPageState extends State<WarehousesPage> {
                 .where(
                   (w) =>
                       (q.isEmpty ||
-                          normalizeForSearch(rs(w, 'name')).contains(q)) &&
+                          normalizeForSearch(rs(w, 'name')).contains(q) ||
+                          rs(w, 'code').toLowerCase().contains(q)) &&
                       (_filter != 'stocked' || n(w) > 0),
                 )
                 .toList();
@@ -1767,15 +1833,18 @@ class _WarehousesPageState extends State<WarehousesPage> {
                     children: [
                       KitRecord(
                         key: Key('warehouses.open.${ri(w, 'id')}'),
-                        title: rs(w, 'name'),
-                        subtitle:
-                            '${_digits(fa, '${n(w)}')} ${tr(fa, 'قلم کالا', 'items')}',
+                        title: rs(w, 'code').isEmpty
+                            ? rs(w, 'name')
+                            : _digits(fa, rs(w, 'code')),
+                        subtitle: '${rs(w, 'name')} · ${_sellableLabel(fa, w)}',
                         status: _activeLabel(fa, archived),
                         showChevron: false,
-                        onTap: () =>
-                            _edit(ri(w, 'id'), rs(w, 'name'), archived),
+                        onTap: () => _edit(w, archived),
                       ),
+                      if (rs(w, 'code').isNotEmpty)
+                        KitKV(tr(fa, 'کد', 'Code'), _digits(fa, rs(w, 'code'))),
                       KitKV(tr(fa, 'نام انبار', 'Name'), rs(w, 'name')),
+                      KitKV(tr(fa, 'نوع', 'Type'), _sellableLabel(fa, w)),
                       KitKV(
                         tr(fa, 'تعداد اقلام', 'Items'),
                         _digits(fa, '${n(w)}'),
@@ -1794,6 +1863,10 @@ class _WarehousesPageState extends State<WarehousesPage> {
     );
   }
 }
+
+String _sellableLabel(bool fa, DbRow w) => rb(w, 'sellable')
+    ? tr(fa, 'قابل فروش', 'Sellable')
+    : tr(fa, 'غیرقابل فروش', 'Not sellable');
 
 String _cashKindLabel(bool fa, String kind) =>
     kind == 'bank' ? tr(fa, 'بانک', 'Bank') : tr(fa, 'نقد', 'Cash');

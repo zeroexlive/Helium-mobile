@@ -34,8 +34,27 @@ class HeliumDb extends GeneratedDatabase {
       await customStatement('PRAGMA journal_mode = WAL');
       await customStatement('PRAGMA synchronous = NORMAL');
       await customStatement('PRAGMA busy_timeout = 5000');
+      await ensureColumns(this);
     },
   );
+}
+
+/// Additive columns introduced after schema v1. Applied idempotently on
+/// every open so existing databases and restored backups gain them.
+const kAddedColumns = <(String, String, String)>[
+  ('contacts', 'credit_limit', 'INTEGER NOT NULL DEFAULT 0'),
+  ('products', 'note', "TEXT NOT NULL DEFAULT ''"),
+  ('warehouses', 'code', "TEXT NOT NULL DEFAULT ''"),
+  ('warehouses', 'sellable', 'INTEGER NOT NULL DEFAULT 1'),
+];
+
+Future<void> ensureColumns(GeneratedDatabase db) async {
+  for (final (table, column, type) in kAddedColumns) {
+    final cols = await db.customSelect('PRAGMA table_info($table)').get();
+    if (cols.isEmpty) continue;
+    if (cols.any((c) => c.data['name'] == column)) continue;
+    await db.customStatement('ALTER TABLE $table ADD COLUMN $column $type');
+  }
 }
 
 /// Split a SQL script into statements (our schema has no semicolons
