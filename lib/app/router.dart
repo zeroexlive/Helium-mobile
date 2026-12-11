@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../features/auth.dart';
 import '../features/catalog.dart';
 import '../features/documents.dart';
+import '../features/invoice_pdf.dart';
+import '../features/stock_count.dart';
 import '../features/onboarding.dart';
 import '../features/reports.dart';
 import '../features/settings.dart';
@@ -162,6 +164,15 @@ GoRouter buildRouter(AppController app) {
         path: '/document/:id',
         builder: (context, state) =>
             DocumentDetailPage(id: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/document-pdf/:id',
+        builder: (context, state) =>
+            InvoicePdfPage(id: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '/stock-count',
+        builder: (context, state) => const StockCountPage(),
       ),
       GoRoute(
         path: '/returns',
