@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
-import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
-import '../app/theme.dart';
 import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/db.dart';
 import '../widgets/common.dart';
-import 'catalog.dart' show docKindLabel, docStatusLabel;
+import '../widgets/kit_ui.dart';
+import 'catalog.dart' show docKindLabel;
+import 'documents.dart' show amountDigits, currencyUnit, DocumentsNavBar;
+import 'scanner.dart' show scanCode;
+import 'treasury.dart' show ExpensesPage;
 
 /// Five bottom destinations: Home, Operations, Reports, Inventory,
-/// My Account. Each branch keeps its own navigation stack.
+/// My Account (kit `.nav`). Each branch keeps its own navigation stack.
 class ShellPage extends StatelessWidget {
   const ShellPage({super.key, required this.shell});
   final StatefulNavigationShell shell;
@@ -20,127 +22,110 @@ class ShellPage extends StatelessWidget {
     final fa = context.fa;
     return Scaffold(
       body: shell,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).navigationBarTheme.backgroundColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14234B33),
-              blurRadius: 20,
-              offset: Offset(0, -4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
-          child: NavigationBar(
-            selectedIndex: shell.currentIndex,
-            onDestinationSelected: (i) =>
-                shell.goBranch(i, initialLocation: i == shell.currentIndex),
-            destinations: [
-              NavigationDestination(
-                key: const Key('shell.home'),
-                icon: KitIcon('dashboard', size: 24),
-                selectedIcon: KitIcon('dashboard', size: 24),
-                label: tr(fa, 'خانه', 'Home'),
-              ),
-              NavigationDestination(
-                key: const Key('shell.operations'),
-                icon: KitIcon('more'),
-                selectedIcon: KitIcon('more'),
-                label: tr(fa, 'عملیات', 'Operations'),
-              ),
-              NavigationDestination(
-                key: const Key('shell.reports'),
-                icon: KitIcon('chart'),
-                selectedIcon: KitIcon('chart'),
-                label: tr(fa, 'گزارش‌ها', 'Reports'),
-              ),
-              NavigationDestination(
-                key: const Key('shell.inventory'),
-                icon: KitIcon('box'),
-                selectedIcon: KitIcon('box'),
-                label: tr(fa, 'انبار', 'Inventory'),
-              ),
-              NavigationDestination(
-                key: const Key('shell.account'),
-                icon: KitIcon('user'),
-                selectedIcon: KitIcon('user'),
-                label: tr(fa, 'حساب من', 'My Account'),
-              ),
-            ],
+      bottomNavigationBar: KitBottomNav(
+        index: shell.currentIndex,
+        onTap: (i) =>
+            shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        items: [
+          KitNavItem(
+            tr(fa, 'خانه', 'Home'),
+            'dashboard',
+            key: const Key('shell.home'),
           ),
-        ),
+          KitNavItem(
+            tr(fa, 'عملیات', 'Operations'),
+            'more',
+            key: const Key('shell.operations'),
+          ),
+          KitNavItem(
+            tr(fa, 'گزارش‌ها', 'Reports'),
+            'chart',
+            key: const Key('shell.reports'),
+          ),
+          KitNavItem(
+            tr(fa, 'انبار', 'Inventory'),
+            'box',
+            key: const Key('shell.inventory'),
+          ),
+          KitNavItem(
+            tr(fa, 'حساب من', 'My Account'),
+            'user',
+            key: const Key('shell.account'),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _MenuItem {
-  const _MenuItem(this.actionId, this.icon, this.fa, this.en, this.route);
-  final String actionId;
-  final String icon;
-  final String fa;
-  final String en;
-  final String route;
+/// Future cached per data revision (+ [token]) so typing in a search
+/// field or toggling a chip does not hit the database on every frame.
+class _Cached<T> extends StatefulWidget {
+  const _Cached({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.token,
+  });
+  final Future<T> Function() load;
+  final Widget Function(BuildContext, T) builder;
+  final Object? token;
+
+  @override
+  State<_Cached<T>> createState() => _CachedState<T>();
 }
 
-class _MenuGrid extends StatelessWidget {
-  const _MenuGrid(this.items);
-  final List<_MenuItem> items;
+class _CachedState<T> extends State<_Cached<T>> {
+  Future<T>? _future;
+  int _rev = -1;
+  Object? _token;
 
   @override
   Widget build(BuildContext context) {
-    final fa = context.fa;
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 180,
-        mainAxisExtent: 92,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, i) {
-        final it = items[i];
-        return Card(
-          margin: EdgeInsets.zero,
-          child: InkWell(
-            key: Key(it.actionId),
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => context.push(it.route),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  KitIcon(
-                    it.icon,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    tr(fa, it.fa, it.en),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    final app = context.app;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        if (_future == null ||
+            _rev != app.dataRevision ||
+            _token != widget.token) {
+          _rev = app.dataRevision;
+          _token = widget.token;
+          _future = widget.load();
+        }
+        return FutureBuilder<T>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting &&
+                !snap.hasData) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (snap.hasError) {
+              return EmptyState(
+                faText: 'خطا: ${snap.error}',
+                enText: 'Error: ${snap.error}',
+              );
+            }
+            return widget.builder(context, snap.data as T);
+          },
         );
       },
     );
   }
 }
 
-/// Dashboard matching kit reference pages/dashboard.html +
-/// screens/dashboard.png: mint hero with welcome illustration,
-/// search pill, five round tiles, quick-action tiles, tinted
-/// summary metrics, latest activity, notifications/help rows.
-/// All values are real DB data; no sample numbers.
+String _activityKind(bool fa, String kind) => switch (kind) {
+  'sale' => tr(fa, 'فاکتور فروش', 'Sales invoice'),
+  'purchase' => tr(fa, 'فاکتور خرید', 'Purchase invoice'),
+  _ => docKindLabel(fa, kind),
+};
+
+/// Dashboard — kit pages/dashboard.html + screens/dashboard.png:
+/// hero, search pill, round tiles, quick actions, today's summary
+/// metrics, latest activity, notifications and help. Real data only.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -150,774 +135,1485 @@ class HomePage extends StatelessWidget {
     final app = context.app;
     final user = app.currentUser;
     final name = user == null ? '' : rs(user, 'display_name');
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'هلیوم', 'Helium')),
-        actions: const [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: 16),
-            child: BrandMark(size: 32),
+    return KitPage(
+      title: tr(fa, 'هلیوم', 'Helium'),
+      children: [
+        KitHero(
+          kicker: name.isEmpty
+              ? tr(fa, 'سلام 👋', 'Hello 👋')
+              : tr(fa, 'سلام $name 👋', 'Hello $name 👋'),
+          title: tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
+          subtitle: tr(
+            fa,
+            'امروز به کسب‌وکارتان سر و سامان بدهید.',
+            'Get your business organized today.',
           ),
-        ],
-      ),
-      body: AsyncView<({Map<String, int> metrics, List<DbRow> recent})>(
-        future: () async {
-          final metrics = await app.repo.dashboard();
-          final recent = await app.repo.q(
-            'SELECT d.*, c.name AS contact_name FROM documents d '
-            'LEFT JOIN contacts c ON c.id=d.contact_id '
-            'ORDER BY d.id DESC LIMIT 8',
-          );
-          return (metrics: metrics, recent: recent);
-        },
-        builder: (context, data) {
-          final m = data.metrics;
-          final dark = Theme.of(context).brightness == Brightness.dark;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
-            children: [
-              // Hero (reference .hero: mint, radius 28, illustration)
-              Container(
-                constraints: const BoxConstraints(minHeight: 150),
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: dark ? const Color(0xFF284A35) : HeliumColors.mint,
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                child: Row(
+          image: 'welcome-illustration',
+        ),
+        KitSearch(
+          large: true,
+          readOnly: true,
+          fieldKey: const Key('dashboard.search'),
+          hint: tr(
+            fa,
+            'جست‌وجو در فاکتورها، کالاها و اشخاص',
+            'Search invoices, products and contacts',
+          ),
+          onTap: () => _pushRoot(context, const SearchPage()),
+        ),
+        KitRoundTiles([
+          KitTileItem(
+            tr(fa, 'فروش', 'Sales'),
+            'cart',
+            () => context.push('/documents/sale'),
+            key: const Key('dashboard.tile-sales'),
+          ),
+          KitTileItem(
+            tr(fa, 'خرید', 'Purchases'),
+            'receipt',
+            () => context.push('/documents/purchase'),
+            key: const Key('dashboard.tile-purchases'),
+          ),
+          KitTileItem(
+            tr(fa, 'انبار', 'Inventory'),
+            'box',
+            () => context.go('/inventory'),
+            key: const Key('dashboard.tile-inventory'),
+          ),
+          KitTileItem(
+            tr(fa, 'اشخاص', 'Contacts'),
+            'users',
+            () => context.push('/contacts'),
+            key: const Key('dashboard.tile-contacts'),
+          ),
+          KitTileItem(
+            tr(fa, 'گزارش‌ها', 'Reports'),
+            'chart',
+            () => context.go('/reports'),
+            key: const Key('dashboard.tile-reports'),
+          ),
+        ]),
+        KitSectionHead(
+          tr(fa, 'عملیات سریع', 'Quick actions'),
+          action: tr(fa, 'مشاهده همه', 'See all'),
+          actionKey: const Key('dashboard.quick-all'),
+          onAction: () => context.go('/operations'),
+        ),
+        KitTiles([
+          KitTileItem(
+            tr(fa, 'فاکتور فروش', 'Sales invoice'),
+            'receipt',
+            () => context.push('/document-edit/sale/0'),
+            key: const Key('dashboard.quick-sale'),
+          ),
+          KitTileItem(
+            tr(fa, 'دریافت وجه', 'Receive payment'),
+            'wallet',
+            () => context.push('/payment-edit/receipt'),
+            key: const Key('dashboard.quick-receipt'),
+          ),
+          KitTileItem(
+            tr(fa, 'ثبت خرید', 'New purchase'),
+            'cart',
+            () => context.push('/document-edit/purchase/0'),
+            key: const Key('dashboard.quick-purchase'),
+          ),
+          KitTileItem(
+            tr(fa, 'افزودن کالا', 'Add product'),
+            'box',
+            () => context.push('/product-edit/0'),
+            key: const Key('dashboard.quick-product'),
+          ),
+        ]),
+        KitSectionHead(
+          tr(fa, 'خلاصه امروز', "Today's summary"),
+          action: tr(fa, 'جزئیات بیشتر', 'More details'),
+          actionKey: const Key('dashboard.summary-more'),
+          onAction: () => context.go('/reports'),
+        ),
+        AsyncView<_HomeData>(
+          future: () => _HomeData.load(context),
+          builder: (context, d) {
+            final unit = currencyUnit(fa, app.toman);
+            String money(int v) => amountDigits(v, fa: fa, toman: app.toman);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                KitMetrics([
+                  KitMetric(
+                    tr(fa, 'فروش امروز', "Today's sales"),
+                    money(d.todaySales),
+                    unit,
+                    key: const Key('dashboard.net-sales'),
+                    onTap: () => context.push('/report/sales'),
+                  ),
+                  KitMetric(
+                    tr(fa, 'فاکتورهای پرداخت‌نشده', 'Unpaid invoices'),
+                    formatInt(d.unpaid, fa: fa),
+                    tr(fa, 'فاکتور', 'invoices'),
+                    key: const Key('dashboard.unpaid'),
+                    onTap: () => context.push('/documents/sale'),
+                  ),
+                  KitMetric(
+                    tr(fa, 'کالاهای کم‌موجودی', 'Low-stock items'),
+                    formatInt(d.metrics['low_stock'] ?? 0, fa: fa),
+                    tr(fa, 'کالا', 'items'),
+                    key: const Key('dashboard.low-stock'),
+                    onTap: () => context.go('/inventory'),
+                  ),
+                  KitMetric(
+                    tr(fa, 'مطالبات مشتریان', 'Receivables'),
+                    money(d.metrics['receivables'] ?? 0),
+                    unit,
+                    key: const Key('dashboard.receivables'),
+                    onTap: () => context.push('/report/contacts'),
+                  ),
+                ]),
+                KitSection(
+                  title: tr(fa, 'آخرین فعالیت', 'Latest activity'),
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            name.isEmpty
-                                ? tr(fa, 'سلام 👋', 'Hello 👋')
-                                : tr(fa, 'سلام $name 👋', 'Hello $name 👋'),
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: dark
-                                  ? const Color(0xFFD2EAD8)
-                                  : const Color(0xFF0B6739),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            tr(
-                              fa,
-                              'امروز به کسب‌وکارتان سر و سامان بدهید.',
-                              'Get your business organized today.',
-                            ),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: dark
-                                  ? const Color(0xFFD2EAD8)
-                                  : HeliumColors.muted,
-                            ),
-                          ),
-                          if (app.business != null)
-                            Text(
-                              rs(app.business!, 'name'),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                        ],
+                    if (d.recent.isEmpty)
+                      KitParagraph(
+                        tr(fa, 'هنوز سندی ثبت نشده است.', 'No documents yet.'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: const KitImage(
-                        'welcome-illustration',
-                        width: 150,
-                        height: 92,
-                        fit: BoxFit.cover,
+                    for (final doc in d.recent)
+                      KitButton(
+                        key: Key('dashboard.document.${ri(doc, 'id')}'),
+                        tr(
+                          fa,
+                          '${_activityKind(fa, rs(doc, 'kind'))} ${rs(doc, 'number')} ثبت شد',
+                          '${_activityKind(fa, rs(doc, 'kind'))} ${rs(doc, 'number')} recorded',
+                        ),
+                        icon: 'receipt',
+                        onPressed: () =>
+                            context.push('/document/${ri(doc, 'id')}'),
                       ),
-                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              // Search pill (reference .btn.search)
-              OutlinedButton.icon(
-                key: const Key('dashboard.search'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(32),
-                  ),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  side: BorderSide.none,
-                ),
-                onPressed: () => context.push('/contacts'),
-                icon: const KitIcon('search', size: 21),
-                label: Text(
-                  tr(
-                    fa,
-                    'جست‌وجو در فاکتورها، کالاها و اشخاص',
-                    'Search invoices, products and contacts',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              // Round tiles (reference .roundtiles)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _RoundTile(
-                    'dashboard.tile-sales',
-                    'cart',
-                    'فروش',
-                    'Sales',
-                    '/documents/sale',
-                  ),
-                  _RoundTile(
-                    'dashboard.tile-purchases',
-                    'receipt',
-                    'خرید',
-                    'Purchases',
-                    '/documents/purchase',
-                  ),
-                  _RoundTile(
-                    'dashboard.tile-inventory',
-                    'box',
-                    'انبار',
-                    'Inventory',
-                    '/inventory-list',
-                  ),
-                  _RoundTile(
-                    'dashboard.tile-contacts',
-                    'users',
-                    'اشخاص',
-                    'Contacts',
-                    '/contacts',
-                  ),
-                  _RoundTile(
-                    'dashboard.tile-reports',
-                    'chart',
-                    'گزارش‌ها',
-                    'Reports',
-                    '/report/sales',
-                  ),
-                ],
-              ),
-              SectionTitle(
-                tr(fa, 'عملیات سریع', 'Quick actions'),
-                linkText: tr(fa, 'مشاهده همه', 'See all'),
-                linkKey: const Key('dashboard.quick-all'),
-                onLink: () => context.push('/documents/sale'),
-              ),
-              _MenuGrid(const [
-                _MenuItem(
-                  'dashboard.quick-sale',
-                  'receipt',
-                  'فاکتور فروش',
-                  'Sales invoice',
-                  '/document-edit/sale/0',
-                ),
-                _MenuItem(
-                  'dashboard.quick-receipt',
-                  'wallet',
-                  'دریافت وجه',
-                  'Receive payment',
-                  '/payment-edit/receipt',
-                ),
-                _MenuItem(
-                  'dashboard.quick-purchase',
-                  'cart',
-                  'ثبت خرید',
-                  'New purchase',
-                  '/document-edit/purchase/0',
-                ),
-                _MenuItem(
-                  'dashboard.quick-product',
-                  'box',
-                  'افزودن کالا',
-                  'Add product',
-                  '/product-edit/0',
-                ),
-              ]),
-              SectionTitle(
-                tr(fa, 'خلاصه امروز', "Today's summary"),
-                linkText: tr(fa, 'جزئیات بیشتر', 'More details'),
-                linkKey: const Key('dashboard.summary-more'),
-                onLink: () => context.push('/report/sales'),
-              ),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                mainAxisExtent: 112,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                children: [
-                  MetricCard(
-                    actionId: 'dashboard.net-sales',
-                    titleFa: 'فروش خالص',
-                    titleEn: 'Net sales',
-                    icon: 'chart',
-                    tint: const Color(0xFFEEF8F0),
-                    route: '/report/sales',
-                    value: MoneyText(m['net_sales'] ?? 0),
-                  ),
-                  MetricCard(
-                    actionId: 'dashboard.receivables',
-                    titleFa: 'مطالبات مشتریان',
-                    titleEn: 'Receivables',
-                    icon: 'wallet',
-                    tint: const Color(0xFFFFF8ED),
-                    route: '/report/contacts',
-                    value: MoneyText(m['receivables'] ?? 0),
-                  ),
-                  MetricCard(
-                    actionId: 'dashboard.low-stock',
-                    titleFa: 'کالاهای کم‌موجودی',
-                    titleEn: 'Low-stock items',
-                    icon: 'box',
-                    tint: const Color(0xFFFFF1F0),
-                    route: '/inventory-list',
-                    value: Text(formatInt(m['low_stock'] ?? 0, fa: fa)),
-                  ),
-                  MetricCard(
-                    actionId: 'dashboard.cash',
-                    titleFa: 'موجودی صندوق و بانک',
-                    titleEn: 'Cash & bank',
-                    icon: 'bank',
-                    tint: const Color(0xFFEFF8FC),
-                    route: '/cash',
-                    value: MoneyText(m['cash_bank'] ?? 0),
-                  ),
-                ],
-              ),
-              SectionTitle(tr(fa, 'آخرین فعالیت', 'Latest activity')),
-              if (data.recent.isEmpty)
-                EmptyState(
-                  faText: 'هنوز سندی ثبت نشده است.',
-                  enText: 'No documents yet.',
-                ),
-              ...data.recent.map(
-                (d) => Card(
-                  child: ListTile(
-                    key: Key('dashboard.document.${ri(d, 'id')}'),
-                    leading: const KitIcon('receipt'),
-                    title: Text(
-                      '${docKindLabel(fa, rs(d, 'kind'))} ${rs(d, 'number')}',
-                    ),
-                    subtitle: Text(
-                      [
-                        rs(d, 'contact_name'),
-                        formatDate(rs(d, 'date'), fa: fa, jalali: app.jalali),
-                        docStatusLabel(fa, rs(d, 'status')),
-                      ].where((s) => s.isNotEmpty).join(' • '),
-                    ),
-                    trailing: MoneyText(ri(d, 'total')),
-                    onTap: () => context.push('/document/${ri(d, 'id')}'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('dashboard.notifications'),
-                onPressed: () => context.push('/inventory-list'),
-                icon: const KitIcon('bell'),
-                label: Text(
-                  (m['pending_cheques'] ?? 0) > 0
-                      ? '${tr(fa, 'اعلان‌ها', 'Notifications')} • ${formatInt(m['pending_cheques']!, fa: fa)} ${tr(fa, 'چک در جریان', 'pending cheques')}'
+                KitButton(
+                  key: const Key('dashboard.notifications'),
+                  d.attention > 0
+                      ? '${tr(fa, 'اعلان‌ها', 'Notifications')} (${formatInt(d.attention, fa: fa)})'
                       : tr(fa, 'اعلان‌ها', 'Notifications'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const Key('dashboard.help'),
-                onPressed: () => context.push('/settings'),
-                icon: const KitIcon('help'),
-                label: Text(tr(fa, 'راهنما', 'Help')),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _RoundTile extends StatelessWidget {
-  const _RoundTile(this.actionId, this.icon, this.fa, this.en, this.route);
-  final String actionId;
-  final String icon;
-  final String fa;
-  final String en;
-  final String route;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      key: Key(actionId),
-      borderRadius: BorderRadius.circular(20),
-      onTap: () => context.push(route),
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              shape: BoxShape.circle,
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x16234B33),
-                  blurRadius: 16,
-                  offset: Offset(0, 5),
+                  icon: 'bell',
+                  onPressed: () =>
+                      _pushRoot(context, const NotificationsPage()),
                 ),
               ],
-            ),
-            child: Center(child: KitIcon(icon, size: 27)),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            tr(context.fa, fa, en),
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
+            );
+          },
+        ),
+        KitButton(
+          key: const Key('dashboard.help'),
+          tr(fa, 'راهنما', 'Help'),
+          icon: 'help',
+          onPressed: () => _pushRoot(context, const HelpPage()),
+        ),
+      ],
     );
   }
 }
 
+class _HomeData {
+  const _HomeData({
+    required this.metrics,
+    required this.todaySales,
+    required this.unpaid,
+    required this.recent,
+    required this.attention,
+  });
+  final Map<String, int> metrics;
+  final int todaySales;
+  final int unpaid;
+  final List<DbRow> recent;
+  final int attention;
+
+  static Future<_HomeData> load(BuildContext context) async {
+    final repo = context.app.repo;
+    final metrics = await repo.dashboard();
+    final todaySales = await repo.scalar(
+      "SELECT COALESCE(SUM(total),0) FROM documents "
+      "WHERE kind='sale' AND status='posted' AND date=?",
+      [todayIso()],
+    );
+    final unpaid = await repo.scalar(_unpaidSalesCountSql);
+    final recent = await repo.q(
+      'SELECT d.*, c.name AS contact_name FROM documents d '
+      'LEFT JOIN contacts c ON c.id=d.contact_id '
+      'ORDER BY d.id DESC LIMIT 3',
+    );
+    final items = await repo.q(_dueChequesSql, [todayIso()]);
+    final overdue = await repo.scalar(_overdueSalesCountSql, [todayIso()]);
+    return _HomeData(
+      metrics: metrics,
+      todaySales: todaySales,
+      unpaid: unpaid,
+      recent: recent,
+      attention: (metrics['low_stock'] ?? 0) + items.length + overdue,
+    );
+  }
+}
+
+const _paidSub =
+    'COALESCE((SELECT SUM(p.amount) FROM payments p '
+    'WHERE p.document_id=d.id),0)';
+
+const _unpaidSalesCountSql =
+    "SELECT COUNT(*) FROM documents d WHERE d.kind='sale' "
+    "AND d.status='posted' AND d.total > $_paidSub";
+
+const _overdueSalesCountSql =
+    "SELECT COUNT(*) FROM documents d WHERE d.kind='sale' "
+    "AND d.status='posted' AND d.due_date<>'' AND d.due_date < ? "
+    "AND d.total > $_paidSub";
+
+const _dueChequesSql =
+    'SELECT ch.*, c.name AS contact_name FROM cheques ch '
+    'LEFT JOIN contacts c ON c.id=ch.contact_id '
+    "WHERE ch.status='pending' AND ch.due_date <= date(?, '+7 day') "
+    'ORDER BY ch.due_date';
+
+/// Pushes a kit sub-screen above the shell (it carries its own
+/// [DocumentsNavBar], like the top-level routes do).
+Future<T?> _pushRoot<T>(BuildContext context, Widget page) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push<T>(MaterialPageRoute(builder: (_) => page));
+
+/// Bottom sheet with one choice per row (filter / sort / kind).
+Future<T?> _choose<T>(
+  BuildContext context,
+  String title,
+  List<(T, String)> options,
+  T? current,
+) {
+  return showModalBottomSheet<T>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          KitH2(title),
+          const SizedBox(height: 8),
+          for (final (v, label) in options)
+            KitRecord(
+              title: label,
+              status: v == current ? '✓' : null,
+              showChevron: false,
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// «مرجوعی» — asks which return kind, then opens the return editor.
+Future<void> _newReturn(BuildContext context) async {
+  final fa = context.fa;
+  final kind =
+      await _choose<String>(context, tr(fa, 'نوع مرجوعی', 'Return type'), [
+        ('sale_return', tr(fa, 'برگشت از فروش', 'Sale return')),
+        ('purchase_return', tr(fa, 'برگشت از خرید', 'Purchase return')),
+      ], null);
+  if (kind != null && context.mounted) {
+    context.push('/document-edit/$kind/0');
+  }
+}
+
+/// «اسکن کالا» — scans a barcode and opens the matching product.
+Future<void> _scanProduct(BuildContext context) async {
+  final code = await scanCode(context);
+  if (code == null || code.trim().isEmpty || !context.mounted) return;
+  final product = await context.app.repo.productByBarcode(code.trim());
+  if (!context.mounted) return;
+  if (product == null) {
+    showOk(
+      context,
+      'کالایی با بارکد $code یافت نشد.',
+      'No product found for barcode $code.',
+    );
+    return;
+  }
+  context.push('/product-edit/${ri(product, 'id')}');
+}
+
+/// Operations tab — kit pages/operations.html.
 class OperationsPage extends StatelessWidget {
   const OperationsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'عملیات', 'Operations')),
-        actions: const [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: 16),
-            child: BrandMark(size: 32),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SectionTitle(tr(fa, 'خرید و فروش', 'Sales & purchases')),
-          _MenuGrid(const [
-            _MenuItem(
-              'operations.sales',
-              'receipt',
-              'فروش',
-              'Sales',
-              '/documents/sale',
+    return KitPage(
+      title: tr(fa, 'عملیات', 'Operations'),
+      children: [
+        KitSection(
+          title: tr(fa, 'معاملات', 'Transactions'),
+          children: [
+            KitButton(
+              key: const Key('operations.sales'),
+              tr(fa, 'فروش جدید', 'New sale'),
+              icon: 'receipt',
+              onPressed: () => context.push('/document-edit/sale/0'),
             ),
-            _MenuItem(
-              'operations.purchases',
-              'cart',
-              'خرید',
-              'Purchases',
-              '/documents/purchase',
+            KitButton(
+              key: const Key('operations.purchases'),
+              tr(fa, 'خرید جدید', 'New purchase'),
+              icon: 'cart',
+              onPressed: () => context.push('/document-edit/purchase/0'),
             ),
-            _MenuItem(
-              'operations.returns',
-              'return',
-              'مرجوعی‌ها',
-              'Returns',
-              '/returns',
+            KitButton(
+              key: const Key('operations.returns'),
+              tr(fa, 'مرجوعی', 'Return'),
+              icon: 'return',
+              onPressed: () => _newReturn(context),
             ),
-            _MenuItem(
-              'operations.quotes',
-              'receipt',
-              'پیش‌فاکتور',
-              'Quotes',
-              '/documents/quote',
+            KitButton(
+              key: const Key('operations.quotes'),
+              tr(fa, 'پیش‌فاکتور', 'Quote'),
+              icon: 'receipt',
+              onPressed: () => context.push('/document-edit/quote/0'),
             ),
-            _MenuItem(
-              'operations.contacts',
-              'users',
-              'اشخاص',
-              'Contacts',
-              '/contacts',
+            KitButton(
+              key: const Key('operations.scan'),
+              tr(fa, 'اسکن کالا', 'Scan product'),
+              icon: 'scan',
+              onPressed: () => _scanProduct(context),
             ),
-            _MenuItem(
-              'operations.products',
-              'box',
-              'کالا و خدمات',
-              'Products',
-              '/products',
+          ],
+        ),
+        KitSection(
+          title: tr(fa, 'مالی', 'Finance'),
+          children: [
+            KitButton(
+              key: const Key('operations.payments'),
+              tr(fa, 'دریافت و پرداخت', 'Receipts & payments'),
+              icon: 'wallet',
+              onPressed: () => context.push('/payments'),
             ),
-          ]),
-          SectionTitle(tr(fa, 'خزانه', 'Treasury')),
-          _MenuGrid(const [
-            _MenuItem(
-              'operations.payments',
-              'wallet',
-              'دریافت و پرداخت',
-              'Receipts & payments',
-              '/payments',
+            KitButton(
+              key: const Key('operations.cash'),
+              tr(fa, 'صندوق و بانک', 'Cash & bank'),
+              icon: 'bank',
+              onPressed: () => context.push('/cash'),
             ),
-            _MenuItem(
-              'operations.cash',
-              'wallet',
-              'صندوق و بانک',
-              'Cash & bank',
-              '/cash',
+            KitButton(
+              key: const Key('operations.expense'),
+              tr(fa, 'هزینه و درآمد', 'Expenses & income'),
+              icon: 'wallet',
+              onPressed: () => _pushRoot(context, const ExpensesPage()),
             ),
-            _MenuItem(
-              'operations.cheques',
-              'check',
-              'چک‌ها',
-              'Cheques',
-              '/cheques',
+            KitButton(
+              key: const Key('operations.cheques'),
+              tr(fa, 'چک‌ها', 'Cheques'),
+              icon: 'receipt',
+              onPressed: () => context.push('/cheques'),
             ),
-            _MenuItem(
-              'operations.expense',
-              'arrow',
-              'هزینه',
-              'Expense',
-              '/payment-edit/expense',
+            KitButton(
+              key: const Key('operations.journal'),
+              tr(fa, 'اسناد حسابداری', 'Journal'),
+              icon: 'book',
+              onPressed: () => context.push('/journal'),
             ),
-            _MenuItem(
-              'operations.income',
-              'download',
-              'درآمد',
-              'Income',
-              '/payment-edit/income',
+            KitButton(
+              key: const Key('operations.accounts'),
+              tr(fa, 'کدینگ حساب‌ها', 'Chart of accounts'),
+              icon: 'book',
+              onPressed: () => context.push('/accounts'),
             ),
-            _MenuItem(
-              'operations.transfer',
-              'arrow',
-              'انتقال وجه',
-              'Transfer',
-              '/payment-edit/transfer',
+          ],
+        ),
+        KitSection(
+          title: tr(fa, 'اطلاعات پایه', 'Master data'),
+          children: [
+            KitButton(
+              key: const Key('operations.contacts'),
+              tr(fa, 'اشخاص', 'Contacts'),
+              icon: 'users',
+              onPressed: () => context.push('/contacts'),
             ),
-          ]),
-          SectionTitle(tr(fa, 'حسابداری', 'Accounting')),
-          _MenuGrid(const [
-            _MenuItem(
-              'operations.accounts',
-              'book',
-              'کدینگ حساب‌ها',
-              'Chart of accounts',
-              '/accounts',
+            KitButton(
+              key: const Key('operations.products'),
+              tr(fa, 'کالاها', 'Products'),
+              icon: 'box',
+              onPressed: () => context.push('/products'),
             ),
-            _MenuItem(
-              'operations.journal',
-              'book',
-              'اسناد حسابداری',
-              'Journal',
-              '/journal',
+            KitButton(
+              key: const Key('operations.warehouses'),
+              tr(fa, 'انبارها', 'Warehouses'),
+              icon: 'box',
+              onPressed: () => context.push('/warehouses'),
             ),
-            _MenuItem(
-              'operations.settings',
-              'settings',
-              'تنظیمات',
-              'Settings',
-              '/settings',
-            ),
-          ]),
-        ],
-      ),
+          ],
+        ),
+        KitButton(
+          key: const Key('operations.more'),
+          tr(fa, 'بیشتر', 'More'),
+          icon: 'more',
+          onPressed: () => _pushRoot(context, const MorePage()),
+        ),
+      ],
     );
   }
 }
 
-class ReturnsPage extends StatelessWidget {
-  const ReturnsPage({super.key});
+/// «بیشتر» — kit pages/more.html.
+class MorePage extends StatelessWidget {
+  const MorePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'مرجوعی‌ها', 'Returns'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _MenuGrid(const [
-            _MenuItem(
-              'returns.sale',
-              'return',
-              'برگشت از فروش',
-              'Sale returns',
-              '/documents/sale_return',
+    Widget rec(
+      String id,
+      String tFa,
+      String tEn,
+      String sFa,
+      String sEn,
+      VoidCallback onTap,
+    ) => KitRecord(
+      key: Key('more.$id'),
+      title: tr(fa, tFa, tEn),
+      subtitle: tr(fa, sFa, sEn),
+      onTap: onTap,
+    );
+    void go(String route) => context.go(route);
+    void push(String route) => context.push(route);
+    return KitPage(
+      title: tr(fa, 'بیشتر', 'More'),
+      bottomNav: const DocumentsNavBar(),
+      children: [
+        KitSection(
+          title: tr(fa, 'عملیات و مدیریت', 'Operations & management'),
+          children: [
+            rec(
+              'purchases',
+              'خرید',
+              'Purchases',
+              'فاکتورهای خرید از تأمین‌کنندگان',
+              'Purchase invoices from suppliers',
+              () => push('/documents/purchase'),
             ),
-            _MenuItem(
-              'returns.purchase',
-              'return',
-              'برگشت خرید',
-              'Purchase returns',
-              '/documents/purchase_return',
+            rec(
+              'returns',
+              'مرجوعی',
+              'Returns',
+              'برگشت از فروش و برگشت از خرید',
+              'Sale and purchase returns',
+              () => push('/returns'),
             ),
-          ]),
-        ],
-      ),
+            rec(
+              'products',
+              'کالا و خدمات',
+              'Products & services',
+              'فهرست کالاها، قیمت و موجودی',
+              'Products, prices and stock',
+              () => push('/products'),
+            ),
+            rec(
+              'warehouses',
+              'انبارها',
+              'Warehouses',
+              'تعریف و مدیریت محل‌های نگهداری',
+              'Define and manage storage locations',
+              () => push('/warehouses'),
+            ),
+            rec(
+              'stock-count',
+              'انبارگردانی',
+              'Stock count',
+              'مقایسه موجودی واقعی با دفتری',
+              'Compare physical and book stock',
+              () => push('/stock-count'),
+            ),
+            rec(
+              'stock-transfer',
+              'انتقال انبار',
+              'Stock transfer',
+              'انتقال کالا بین انبارها بدون تغییر موجودی کل',
+              'Move goods between warehouses without changing total stock',
+              () => push('/stock-transfer'),
+            ),
+            rec(
+              'payments',
+              'دریافت و پرداخت',
+              'Receipts & payments',
+              'گردش وجوه و تسویه حساب اشخاص',
+              'Cash movements and settlements',
+              () => push('/payments'),
+            ),
+            rec(
+              'cash',
+              'صندوق و بانک',
+              'Cash & bank',
+              'موجودی و گردش حساب‌های نقدی',
+              'Cash account balances and flows',
+              () => push('/cash'),
+            ),
+            rec(
+              'expenses',
+              'هزینه و درآمد',
+              'Expenses & income',
+              'ثبت هزینه‌ها و درآمدهای غیر فروش',
+              'Record non-sales expenses and income',
+              () => _pushRoot(context, const ExpensesPage()),
+            ),
+            rec(
+              'cheques',
+              'چک‌ها',
+              'Cheques',
+              'مدیریت چک‌های دریافتی و پرداختی',
+              'Received and issued cheques',
+              () => push('/cheques'),
+            ),
+            rec(
+              'accounts',
+              'کدینگ حساب‌ها',
+              'Chart of accounts',
+              'ساختار حسابداری دوبل',
+              'Double-entry account structure',
+              () => push('/accounts'),
+            ),
+            rec(
+              'journal',
+              'اسناد حسابداری',
+              'Journal',
+              'دفتر روزنامه و اسناد خودکار',
+              'Journal and automatic entries',
+              () => push('/journal'),
+            ),
+            rec(
+              'reports',
+              'گزارش‌ها',
+              'Reports',
+              'مرکز گزارش‌های مالی و عملیاتی',
+              'Financial and operational reports',
+              () => go('/reports'),
+            ),
+            rec(
+              'settings',
+              'تنظیمات',
+              'Settings',
+              'شخصی‌سازی برنامه و اطلاعات کسب‌وکار',
+              'App preferences and business details',
+              () => push('/settings'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
+/// Reports tab — kit pages/reports.html.
 class ReportsTabPage extends StatelessWidget {
   const ReportsTabPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'گزارش‌ها', 'Reports')),
-        actions: const [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: 16),
-            child: BrandMark(size: 32),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _MenuGrid(const [
-            _MenuItem(
-              'reports.contacts',
-              'users',
-              'بدهکاران و بستانکاران',
-              'Debtors & creditors',
-              '/report/contacts',
-            ),
-            _MenuItem(
-              'reports.sales',
-              'chart',
-              'خرید و فروش',
-              'Sales & purchases',
-              '/report/sales',
-            ),
-            _MenuItem(
-              'reports.stock',
-              'box',
-              'ارزش موجودی',
-              'Stock valuation',
-              '/report/stock',
-            ),
-            _MenuItem(
-              'reports.profit',
-              'chart',
-              'سود و زیان',
-              'Profit & loss',
-              '/report/profit',
-            ),
-            _MenuItem(
-              'reports.balance',
-              'book',
-              'ترازنامه',
-              'Balance sheet',
-              '/report/balance',
-            ),
-            _MenuItem(
-              'reports.trial',
-              'check',
-              'تراز آزمایشی',
-              'Trial balance',
-              '/report/trial',
-            ),
-            _MenuItem(
-              'reports.ledger',
-              'book',
-              'دفتر کل',
-              'General ledger',
-              '/report/ledger',
-            ),
-            _MenuItem(
-              'reports.cashflow',
-              'chart',
-              'گردش نقدینگی',
-              'Cash flow',
-              '/report/cashflow',
-            ),
-            _MenuItem(
-              'reports.returns',
-              'return',
-              'مرجوعی',
-              'Returns',
-              '/report/returns',
-            ),
-          ]),
-        ],
-      ),
+    final app = context.app;
+    final b = app.business;
+    String range = tr(fa, 'بازه مالی انتخاب‌شده', 'Selected fiscal period');
+    if (b != null && rs(b, 'fiscal_start').isNotEmpty) {
+      final s = formatDate(rs(b, 'fiscal_start'), fa: fa, jalali: app.jalali);
+      final e = formatDate(rs(b, 'fiscal_end'), fa: fa, jalali: app.jalali);
+      range = tr(fa, 'بازه مالی $s تا $e', 'Fiscal period $s – $e');
+    }
+    const reports = [
+      ('contacts', 'بدهکاران و بستانکاران', 'Debtors & creditors'),
+      ('sales', 'گزارش خرید و فروش', 'Sales & purchases'),
+      ('stock', 'ارزش موجودی', 'Stock valuation'),
+      ('profit', 'سود و زیان', 'Profit & loss'),
+      ('balance', 'ترازنامه', 'Balance sheet'),
+      ('trial', 'تراز آزمایشی', 'Trial balance'),
+      ('ledger', 'دفتر کل و معین', 'General & subsidiary ledger'),
+      ('cashflow', 'گردش نقدینگی', 'Cash flow'),
+      ('returns', 'گزارش مرجوعی', 'Returns report'),
+    ];
+    return KitPage(
+      title: tr(fa, 'گزارش‌ها', 'Reports'),
+      children: [
+        KitSection(
+          title: tr(fa, 'همه بخش‌ها', 'All sections'),
+          children: [
+            for (final (kind, tFa, tEn) in reports)
+              KitRecord(
+                key: Key('reports.$kind'),
+                title: tr(fa, tFa, tEn),
+                subtitle: range,
+                onTap: () => context.push('/report/$kind'),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class InventoryTabPage extends StatelessWidget {
+enum _StockFilter { all, low }
+
+enum _StockSort { name, value, qty }
+
+/// Inventory tab — kit pages/inventory.html (stock list).
+class InventoryTabPage extends StatefulWidget {
   const InventoryTabPage({super.key});
+
+  @override
+  State<InventoryTabPage> createState() => _InventoryTabPageState();
+}
+
+class _InventoryTabPageState extends State<InventoryTabPage> {
+  final _search = TextEditingController();
+  _StockFilter _filter = _StockFilter.all;
+  int? _warehouseId;
+  _StockSort _sort = _StockSort.name;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _isLow(DbRow r) {
+    final min = ri(r, 'low_stock_milli');
+    return min > 0 && ri(r, 'qty_milli') <= min;
+  }
+
+  String _sortLabel(bool fa, _StockSort s) => switch (s) {
+    _StockSort.name => tr(fa, 'نام کالا', 'Product name'),
+    _StockSort.value => tr(fa, 'ارزش موجودی', 'Stock value'),
+    _StockSort.qty => tr(fa, 'موجودی', 'Quantity'),
+  };
+
+  Future<void> _pickFilter(List<DbRow> warehouses) async {
+    final fa = context.fa;
+    final v = await _choose<String>(
+      context,
+      tr(fa, 'فیلتر', 'Filter'),
+      [
+        ('all', tr(fa, 'همه', 'All')),
+        ('low', tr(fa, 'کم‌موجودی', 'Low stock')),
+        for (final w in warehouses)
+          (
+            'w${ri(w, 'id')}',
+            tr(fa, 'انبار ${rs(w, 'name')}', 'Warehouse ${rs(w, 'name')}'),
+          ),
+      ],
+      _warehouseId != null
+          ? 'w$_warehouseId'
+          : (_filter == _StockFilter.low ? 'low' : 'all'),
+    );
+    if (v == null || !mounted) return;
+    setState(() {
+      _warehouseId = v.startsWith('w') ? int.tryParse(v.substring(1)) : null;
+      _filter = v == 'low' ? _StockFilter.low : _StockFilter.all;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'انبار', 'Inventory')),
-        actions: const [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: 16),
-            child: BrandMark(size: 32),
+    final app = context.app;
+    String money(int v) => amountDigits(v, fa: fa, toman: app.toman);
+    return KitPage(
+      title: tr(fa, 'موجودی انبار', 'Stock levels'),
+      children: [
+        KitSearch(
+          fieldKey: const Key('inventory.search'),
+          hint: tr(fa, 'جست‌وجو در فهرست', 'Search the list'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+        ),
+        KitButton(
+          key: const Key('inventory.adjust'),
+          tr(fa, 'تعدیل موجودی', 'Stock adjustment'),
+          icon: 'plus',
+          primary: true,
+          onPressed: () => context.push('/stock-adjust'),
+        ),
+        _Cached<({List<DbRow> rows, List<DbRow> warehouses})>(
+          load: () async => (
+            rows: await app.repo.inventory(),
+            warehouses: await app.repo.warehouses(),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _MenuGrid(const [
-            _MenuItem(
-              'inventory.list',
-              'box',
-              'موجودی انبار',
-              'Stock levels',
-              '/inventory-list',
-            ),
-            _MenuItem(
-              'inventory.products',
-              'box',
-              'کالا و خدمات',
-              'Products',
-              '/products',
-            ),
-            _MenuItem(
-              'inventory.warehouses',
-              'building',
-              'انبارها',
-              'Warehouses',
-              '/warehouses',
-            ),
-            _MenuItem(
-              'inventory.adjust',
-              'settings',
-              'تعدیل / رسید و حواله',
-              'Adjustment',
-              '/stock-adjust',
-            ),
-            _MenuItem(
-              'inventory.transfer',
-              'arrow',
-              'انتقال انبار',
-              'Transfer',
-              '/stock-transfer',
-            ),
-            _MenuItem(
-              'inventory.count',
-              'scan',
-              'انبارگردانی',
-              'Stock count',
-              '/stock-count',
-            ),
-            _MenuItem(
-              'inventory.valuation',
-              'chart',
-              'ارزش موجودی',
-              'Valuation',
-              '/report/stock',
-            ),
-          ]),
-        ],
-      ),
+          builder: (context, data) {
+            final q = normalizeForSearch(_search.text.trim());
+            var rows = data.rows.where((r) {
+              if (_filter == _StockFilter.low && !_isLow(r)) return false;
+              if (_warehouseId != null &&
+                  ri(r, 'warehouse_id') != _warehouseId) {
+                return false;
+              }
+              if (q.isEmpty) return true;
+              return normalizeForSearch(
+                '${rs(r, 'product_name')} ${rs(r, 'warehouse_name')}',
+              ).contains(q);
+            }).toList();
+            switch (_sort) {
+              case _StockSort.name:
+                break;
+              case _StockSort.value:
+                rows.sort((a, b) => ri(b, 'value').compareTo(ri(a, 'value')));
+              case _StockSort.qty:
+                rows.sort(
+                  (a, b) => ri(b, 'qty_milli').compareTo(ri(a, 'qty_milli')),
+                );
+            }
+            final filtered =
+                _filter != _StockFilter.all || _warehouseId != null;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                KitChips([
+                  KitChip(
+                    tr(fa, 'همه', 'All'),
+                    key: const Key('inventory.all'),
+                    selected: !filtered,
+                    onTap: () => setState(() {
+                      _filter = _StockFilter.all;
+                      _warehouseId = null;
+                    }),
+                  ),
+                  KitChip(
+                    tr(fa, 'فیلتر', 'Filter'),
+                    key: const Key('inventory.filter'),
+                    selected: filtered,
+                    onTap: () => _pickFilter(data.warehouses),
+                  ),
+                  KitChip(
+                    _sort == _StockSort.name
+                        ? tr(fa, 'مرتب‌سازی', 'Sort')
+                        : '${tr(fa, 'مرتب‌سازی', 'Sort')}: ${_sortLabel(fa, _sort)}',
+                    key: const Key('inventory.sort'),
+                    selected: _sort != _StockSort.name,
+                    onTap: () async {
+                      final v = await _choose<_StockSort>(
+                        context,
+                        tr(fa, 'مرتب‌سازی', 'Sort'),
+                        [
+                          for (final s in _StockSort.values)
+                            (s, _sortLabel(fa, s)),
+                        ],
+                        _sort,
+                      );
+                      if (v != null && mounted) setState(() => _sort = v);
+                    },
+                  ),
+                ], firstSelected: false),
+                if (rows.isEmpty)
+                  EmptyState(
+                    faText: data.rows.isEmpty
+                        ? 'هنوز موجودی‌ای ثبت نشده است.'
+                        : 'موردی یافت نشد.',
+                    enText: data.rows.isEmpty
+                        ? 'No stock recorded yet.'
+                        : 'Nothing found.',
+                  ),
+                for (final r in rows) _stockCard(context, r, money),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _stockCard(BuildContext context, DbRow r, String Function(int) money) {
+    final fa = context.fa;
+    final qty = ri(r, 'qty_milli');
+    final value = ri(r, 'value');
+    final unitCost = qty > 0 ? mulDivRound(value, 1000, qty) : 0;
+    final qtyText = formatQty(qty, fa: fa);
+    final pid = ri(r, 'product_id');
+    return KitSection(
+      key: Key('inventory.row.$pid.${ri(r, 'warehouse_id')}'),
+      children: [
+        KitRecord(
+          key: Key('inventory.open.$pid.${ri(r, 'warehouse_id')}'),
+          title: rs(r, 'product_name'),
+          subtitle: '${rs(r, 'warehouse_name')} · $qtyText',
+          status: money(value),
+          statusColor: _isLow(r) ? const Color(0xFFC0392B) : null,
+          onTap: () => context.push('/kardex/$pid'),
+        ),
+        KitKV(tr(fa, 'کالا', 'Product'), rs(r, 'product_name')),
+        KitKV(tr(fa, 'انبار', 'Warehouse'), rs(r, 'warehouse_name')),
+        KitKV(
+          tr(fa, 'موجودی', 'On hand'),
+          '$qtyText ${rs(r, 'product_unit')}'.trim(),
+        ),
+        KitKV(
+          tr(fa, 'حداقل', 'Minimum'),
+          formatQty(ri(r, 'low_stock_milli'), fa: fa),
+        ),
+        KitKV(tr(fa, 'بهای واحد', 'Unit cost'), money(unitCost)),
+        KitKV(tr(fa, 'ارزش موجودی', 'Stock value'), money(value)),
+      ],
     );
   }
 }
 
+/// My account tab — kit pages/profile.html.
 class AccountTabPage extends StatelessWidget {
   const AccountTabPage({super.key});
+
+  Future<void> _lock(BuildContext context) async {
+    final app = context.app;
+    final user = app.currentUser;
+    if (user == null || rs(user, 'protection') != 'password') {
+      showOk(
+        context,
+        'برای قفل برنامه ابتدا در «امنیت محلی» رمز عبور تعریف کنید.',
+        'Set a password in Local security before locking the app.',
+      );
+      context.push('/security');
+      return;
+    }
+    final router = GoRouter.of(context);
+    app.signOut();
+    router.go('/login');
+  }
+
+  Future<void> _signOut(BuildContext context) async {
+    final ok = await confirmDialog(
+      context,
+      actionId: 'account.sign-out.confirm',
+      titleFa: 'خروج از حساب',
+      titleEn: 'Sign out',
+      bodyFa: 'از حساب کاربری فعلی خارج می‌شوید.',
+      bodyEn: 'You will be signed out of the current account.',
+    );
+    if (!ok || !context.mounted) return;
+    final app = context.app;
+    final router = GoRouter.of(context);
+    app.signOut();
+    router.go(app.state.name == 'login' ? '/login' : '/account-select');
+  }
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
     final app = context.app;
     final user = app.currentUser;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'حساب من', 'My Account')),
-        actions: const [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: 16),
-            child: BrandMark(size: 32),
+    final business = app.business == null ? '' : rs(app.business!, 'name');
+    final name = user == null ? '' : rs(user, 'display_name');
+    return KitPage(
+      title: tr(fa, 'حساب من', 'My Account'),
+      children: [
+        KitSection(
+          title: name.isEmpty && user != null ? rs(user, 'username') : name,
+          children: [
+            KitSmall(
+              business.isEmpty
+                  ? tr(fa, 'مدیر محلی', 'Local admin')
+                  : tr(fa, 'مدیر محلی · $business', 'Local admin · $business'),
+            ),
+            const SizedBox(height: 6),
+            KitButton(
+              key: const Key('account.settings'),
+              tr(fa, 'تنظیمات', 'Settings'),
+              icon: 'settings',
+              onPressed: () => context.push('/settings'),
+            ),
+            KitButton(
+              key: const Key('account.appearance'),
+              tr(fa, 'ظاهر برنامه', 'Appearance'),
+              icon: 'moon',
+              onPressed: () => context.push('/appearance'),
+            ),
+            KitButton(
+              key: const Key('account.security'),
+              tr(fa, 'امنیت محلی', 'Local security'),
+              icon: 'lock',
+              onPressed: () => context.push('/security'),
+            ),
+            KitButton(
+              key: const Key('account.backup'),
+              tr(fa, 'پشتیبان‌گیری', 'Backup'),
+              icon: 'folder',
+              onPressed: () => context.push('/backup'),
+            ),
+            KitButton(
+              key: const Key('account.users'),
+              tr(fa, 'کاربران', 'Users'),
+              icon: 'users',
+              onPressed: () => context.push('/users'),
+            ),
+            KitButton(
+              key: const Key('account.audit'),
+              tr(fa, 'تاریخچه', 'History'),
+              icon: 'book',
+              onPressed: () => context.push('/audit'),
+            ),
+            KitButton(
+              key: const Key('account.lock'),
+              tr(fa, 'قفل برنامه', 'Lock app'),
+              onPressed: () => _lock(context),
+            ),
+            KitButton(
+              key: const Key('account.sign-out'),
+              tr(fa, 'خروج از حساب', 'Sign out'),
+              onPressed: () => _signOut(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+enum _RetFilter { all, saleReturn, purchaseReturn, draft, posted, settled }
+
+enum _RetSort { newest, oldest, amount }
+
+/// Returns list — kit pages/returns.html.
+class ReturnsPage extends StatefulWidget {
+  const ReturnsPage({super.key});
+
+  @override
+  State<ReturnsPage> createState() => _ReturnsPageState();
+}
+
+class _ReturnsPageState extends State<ReturnsPage> {
+  final _search = TextEditingController();
+  _RetFilter _filter = _RetFilter.all;
+  _RetSort _sort = _RetSort.newest;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _filterLabel(bool fa, _RetFilter f) => switch (f) {
+    _RetFilter.all => tr(fa, 'همه', 'All'),
+    _RetFilter.saleReturn => tr(fa, 'برگشت از فروش', 'Sale returns'),
+    _RetFilter.purchaseReturn => tr(fa, 'برگشت از خرید', 'Purchase returns'),
+    _RetFilter.draft => tr(fa, 'پیش‌نویس', 'Draft'),
+    _RetFilter.posted => tr(fa, 'قطعی', 'Posted'),
+    _RetFilter.settled => tr(fa, 'تسویه', 'Settled'),
+  };
+
+  String _sortLabel(bool fa, _RetSort s) => switch (s) {
+    _RetSort.newest => tr(fa, 'جدیدترین', 'Newest'),
+    _RetSort.oldest => tr(fa, 'قدیمی‌ترین', 'Oldest'),
+    _RetSort.amount => tr(fa, 'بیشترین مبلغ', 'Largest amount'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    final app = context.app;
+    final unit = currencyUnit(fa, app.toman);
+    String money(int v) => amountDigits(v, fa: fa, toman: app.toman);
+    return KitPage(
+      title: tr(fa, 'مرجوعی', 'Returns'),
+      bottomNav: const DocumentsNavBar(),
+      children: [
+        KitSearch(
+          fieldKey: const Key('returns.search'),
+          hint: tr(fa, 'جست‌وجو در فهرست', 'Search the list'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+        ),
+        KitButton(
+          key: const Key('returns.new'),
+          tr(fa, 'سند جدید', 'New document'),
+          icon: 'plus',
+          primary: true,
+          onPressed: () => _newReturn(context),
+        ),
+        KitChips([
+          KitChip(
+            tr(fa, 'همه', 'All'),
+            key: const Key('returns.all'),
+            selected: _filter == _RetFilter.all,
+            onTap: () => setState(() => _filter = _RetFilter.all),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                radius: 28,
-                child: KitIcon('user', size: 28),
-              ),
-              title: Text(
-                user == null ? '' : rs(user, 'display_name'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              subtitle: Text(
-                [
-                  if (app.business != null) rs(app.business!, 'name'),
-                  if (user != null) rs(user, 'username'),
-                ].join(' • '),
-              ),
-            ),
+          KitChip(
+            _filter == _RetFilter.all
+                ? tr(fa, 'فیلتر', 'Filter')
+                : _filterLabel(fa, _filter),
+            key: const Key('returns.filter'),
+            selected: _filter != _RetFilter.all,
+            onTap: () async {
+              final v = await _choose<_RetFilter>(
+                context,
+                tr(fa, 'فیلتر', 'Filter'),
+                [for (final f in _RetFilter.values) (f, _filterLabel(fa, f))],
+                _filter,
+              );
+              if (v != null && mounted) setState(() => _filter = v);
+            },
           ),
-          _MenuGrid(const [
-            _MenuItem(
-              'account.settings',
-              'settings',
-              'تنظیمات',
-              'Settings',
-              '/settings',
+          KitChip(
+            _sort == _RetSort.newest
+                ? tr(fa, 'مرتب‌سازی', 'Sort')
+                : '${tr(fa, 'مرتب‌سازی', 'Sort')}: ${_sortLabel(fa, _sort)}',
+            key: const Key('returns.sort'),
+            selected: _sort != _RetSort.newest,
+            onTap: () async {
+              final v = await _choose<_RetSort>(
+                context,
+                tr(fa, 'مرتب‌سازی', 'Sort'),
+                [for (final s in _RetSort.values) (s, _sortLabel(fa, s))],
+                _sort,
+              );
+              if (v != null && mounted) setState(() => _sort = v);
+            },
+          ),
+        ], firstSelected: false),
+        _Cached<({List<DbRow> docs, Map<int, int> paid})>(
+          token: _search.text.trim(),
+          load: () async {
+            final s = _search.text.trim();
+            final docs = [
+              ...await app.repo.documents('sale_return', search: s),
+              ...await app.repo.documents('purchase_return', search: s),
+            ];
+            final paidRows = await app.repo.q(
+              'SELECT document_id, SUM(amount) AS paid FROM payments '
+              'WHERE document_id IS NOT NULL GROUP BY document_id',
+            );
+            return (
+              docs: docs,
+              paid: {
+                for (final r in paidRows) ri(r, 'document_id'): ri(r, 'paid'),
+              },
+            );
+          },
+          builder: (context, data) {
+            int remainingOf(DbRow d) {
+              final st = rs(d, 'status');
+              if (st == 'void' || st == 'voided') return 0;
+              final r = ri(d, 'total') - (data.paid[ri(d, 'id')] ?? 0);
+              return r < 0 ? 0 : r;
+            }
+
+            String statusOf(DbRow d) {
+              final st = rs(d, 'status');
+              if (st == 'draft') return tr(fa, 'پیش‌نویس', 'Draft');
+              if (st == 'void' || st == 'voided') {
+                return tr(fa, 'باطل‌شده', 'Void');
+              }
+              if (remainingOf(d) <= 0) return tr(fa, 'تسویه', 'Settled');
+              return tr(fa, 'قطعی', 'Posted');
+            }
+
+            final rows = data.docs.where((d) {
+              final st = rs(d, 'status');
+              return switch (_filter) {
+                _RetFilter.all => true,
+                _RetFilter.saleReturn => rs(d, 'kind') == 'sale_return',
+                _RetFilter.purchaseReturn => rs(d, 'kind') == 'purchase_return',
+                _RetFilter.draft => st == 'draft',
+                _RetFilter.posted => st == 'posted' && remainingOf(d) > 0,
+                _RetFilter.settled => st == 'posted' && remainingOf(d) <= 0,
+              };
+            }).toList();
+            int byDate(DbRow a, DbRow b) {
+              final c = rs(a, 'date').compareTo(rs(b, 'date'));
+              return c != 0 ? c : ri(a, 'id').compareTo(ri(b, 'id'));
+            }
+
+            switch (_sort) {
+              case _RetSort.newest:
+                rows.sort((a, b) => byDate(b, a));
+              case _RetSort.oldest:
+                rows.sort(byDate);
+              case _RetSort.amount:
+                rows.sort((a, b) => ri(b, 'total').compareTo(ri(a, 'total')));
+            }
+            if (rows.isEmpty) {
+              return EmptyState(
+                faText: data.docs.isEmpty
+                    ? 'هنوز سند مرجوعی ثبت نشده است.'
+                    : 'موردی یافت نشد.',
+                enText: data.docs.isEmpty
+                    ? 'No return documents yet.'
+                    : 'Nothing found.',
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final d in rows)
+                  Builder(
+                    builder: (context) {
+                      final number = fa
+                          ? toFaDigits(rs(d, 'number'))
+                          : rs(d, 'number');
+                      final date = formatDate(
+                        rs(d, 'date'),
+                        fa: fa,
+                        jalali: app.jalali,
+                      );
+                      final party = rs(d, 'contact_name');
+                      final status = statusOf(d);
+                      return KitSection(
+                        key: Key('returns.row.${ri(d, 'id')}'),
+                        children: [
+                          KitRecord(
+                            key: Key('returns.open.${ri(d, 'id')}'),
+                            title: number,
+                            subtitle: [
+                              date,
+                              party,
+                            ].where((s) => s.isNotEmpty).join(' · '),
+                            status: status,
+                            onTap: () =>
+                                context.push('/document/${ri(d, 'id')}'),
+                          ),
+                          KitKV(tr(fa, 'شماره سند', 'Document no.'), number),
+                          KitKV(
+                            tr(fa, 'نوع', 'Type'),
+                            docKindLabel(fa, rs(d, 'kind')),
+                          ),
+                          KitKV(tr(fa, 'تاریخ', 'Date'), date),
+                          KitKV(
+                            tr(fa, 'طرف حساب', 'Counterparty'),
+                            party.isEmpty ? '—' : party,
+                          ),
+                          KitKV(
+                            tr(fa, 'مبلغ ($unit)', 'Amount ($unit)'),
+                            money(ri(d, 'total')),
+                          ),
+                          KitKV(
+                            tr(fa, 'مانده', 'Remaining'),
+                            money(remainingOf(d)),
+                          ),
+                          KitKV(tr(fa, 'وضعیت', 'Status'), status),
+                        ],
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Notifications — kit pages/notifications.html («نیازمند توجه»).
+class NotificationsPage extends StatelessWidget {
+  const NotificationsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    final app = context.app;
+    return KitPage(
+      title: tr(fa, 'اعلان‌ها', 'Notifications'),
+      bottomNav: const DocumentsNavBar(),
+      children: [
+        AsyncView<({int low, int overdue, int cheques, String seen})>(
+          future: () async {
+            final today = todayIso();
+            final m = await app.repo.dashboard();
+            final overdue = await app.repo.scalar(_overdueSalesCountSql, [
+              today,
+            ]);
+            final cheques = await app.repo.q(_dueChequesSql, [today]);
+            final settings = await app.repo.settings();
+            return (
+              low: m['low_stock'] ?? 0,
+              overdue: overdue,
+              cheques: cheques.length,
+              seen: settings['notifications_seen'] ?? '',
+            );
+          },
+          builder: (context, d) {
+            final total = d.low + d.overdue + d.cheques;
+            return KitSection(
+              title: tr(fa, 'نیازمند توجه', 'Needs attention'),
+              children: [
+                if (total == 0)
+                  KitParagraph(
+                    tr(
+                      fa,
+                      'در حال حاضر موردی نیازمند توجه نیست.',
+                      'Nothing needs your attention right now.',
+                    ),
+                  ),
+                if (d.low > 0)
+                  KitButton(
+                    key: const Key('notifications.low-stock'),
+                    tr(
+                      fa,
+                      '${formatInt(d.low, fa: fa)} کالای کم‌موجودی',
+                      '${formatInt(d.low)} low-stock items',
+                    ),
+                    icon: 'box',
+                    onPressed: () => context.go('/inventory'),
+                  ),
+                if (d.overdue > 0)
+                  KitButton(
+                    key: const Key('notifications.overdue'),
+                    tr(
+                      fa,
+                      'مطالبات سررسید گذشته (${formatInt(d.overdue, fa: fa)})',
+                      'Overdue receivables (${formatInt(d.overdue)})',
+                    ),
+                    icon: 'wallet',
+                    onPressed: () => context.push('/report/contacts'),
+                  ),
+                if (d.cheques > 0)
+                  KitButton(
+                    key: const Key('notifications.cheques'),
+                    tr(
+                      fa,
+                      'چک‌های سررسید (${formatInt(d.cheques, fa: fa)})',
+                      'Cheques due (${formatInt(d.cheques)})',
+                    ),
+                    icon: 'calendar',
+                    onPressed: () => context.push('/cheques'),
+                  ),
+              ],
+            );
+          },
+        ),
+        KitButton(
+          key: const Key('notifications.mark-read'),
+          tr(fa, 'علامت‌گذاری همه به عنوان خوانده شده', 'Mark all as read'),
+          onPressed: () async {
+            await app.repo.setSetting(
+              'notifications_seen',
+              DateTime.now().toIso8601String(),
+            );
+            if (!context.mounted) return;
+            showOk(
+              context,
+              'همه اعلان‌ها خوانده شد.',
+              'All notifications marked as read.',
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Global search — kit pages/search.html.
+class SearchPage extends StatefulWidget {
+  const SearchPage({super.key});
+
+  @override
+  State<SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends State<SearchPage> {
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    final app = context.app;
+    final q = _query.text.trim();
+    return KitPage(
+      title: tr(fa, 'جست‌وجوی سراسری', 'Global search'),
+      bottomNav: const DocumentsNavBar(),
+      children: [
+        KitField(
+          label: tr(fa, 'جست‌وجو', 'Search'),
+          controller: _query,
+          fieldKey: const Key('search.query'),
+          hint: tr(fa, 'فاکتور، کالا یا شخص', 'Invoice, product or contact'),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (q.isEmpty)
+          KitParagraph(
+            tr(
+              fa,
+              'نام کالا، شماره سند یا نام شخص را وارد کنید.',
+              'Type a product name, document number or contact name.',
             ),
-            _MenuItem(
-              'account.appearance',
-              'moon',
-              'ظاهر و زبان',
-              'Appearance',
-              '/appearance',
-            ),
-            _MenuItem(
-              'account.security',
-              'lock',
-              'امنیت',
-              'Security',
-              '/security',
-            ),
-            _MenuItem(
-              'account.backup',
-              'download',
-              'پشتیبان‌گیری',
-              'Backup',
-              '/backup',
-            ),
-            _MenuItem('account.users', 'users', 'کاربران', 'Users', '/users'),
-            _MenuItem(
-              'account.audit',
-              'calendar',
-              'تاریخچه',
-              'Audit',
-              '/audit',
-            ),
-          ]),
-          const SizedBox(height: 20),
-          OutlinedButton.icon(
-            key: const Key('account.sign-out'),
-            onPressed: () {
-              app.signOut();
-              context.go(
-                app.state.name == 'login' ? '/login' : '/account-select',
+          )
+        else
+          _Cached<
+            ({List<DbRow> products, List<DbRow> docs, List<DbRow> contacts})
+          >(
+            token: q,
+            load: () async {
+              final docs = <DbRow>[];
+              for (final k in const [
+                'sale',
+                'purchase',
+                'sale_return',
+                'purchase_return',
+                'quote',
+              ]) {
+                docs.addAll(await app.repo.documents(k, search: q));
+              }
+              docs.sort((a, b) => ri(b, 'id').compareTo(ri(a, 'id')));
+              return (
+                products: (await app.repo.products(
+                  search: q,
+                )).take(20).toList(),
+                docs: docs.take(20).toList(),
+                contacts: (await app.repo.contacts(
+                  search: q,
+                )).take(20).toList(),
               );
             },
-            icon: KitIcon('back'),
-            label: Text(tr(fa, 'خروج از حساب', 'Sign out')),
+            builder: (context, r) {
+              final none = tr(fa, 'موردی یافت نشد.', 'Nothing found.');
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  KitSection(
+                    title: tr(fa, 'کالاها', 'Products'),
+                    children: [
+                      if (r.products.isEmpty) KitSmall(none),
+                      for (final p in r.products)
+                        KitButton(
+                          key: Key('search.product.${ri(p, 'id')}'),
+                          rs(p, 'sku').isEmpty
+                              ? rs(p, 'name')
+                              : '${rs(p, 'name')} · ${rs(p, 'sku')}',
+                          icon: 'box',
+                          onPressed: () =>
+                              context.push('/product-edit/${ri(p, 'id')}'),
+                        ),
+                    ],
+                  ),
+                  KitSection(
+                    title: tr(fa, 'اسناد', 'Documents'),
+                    children: [
+                      if (r.docs.isEmpty) KitSmall(none),
+                      for (final d in r.docs)
+                        KitButton(
+                          key: Key('search.document.${ri(d, 'id')}'),
+                          '${_activityKind(fa, rs(d, 'kind'))} ${rs(d, 'number')}',
+                          icon: 'receipt',
+                          onPressed: () =>
+                              context.push('/document/${ri(d, 'id')}'),
+                        ),
+                    ],
+                  ),
+                  KitSection(
+                    title: tr(fa, 'اشخاص', 'Contacts'),
+                    children: [
+                      if (r.contacts.isEmpty) KitSmall(none),
+                      for (final c in r.contacts)
+                        KitButton(
+                          key: Key('search.contact.${ri(c, 'id')}'),
+                          rs(c, 'name'),
+                          icon: 'user',
+                          onPressed: () =>
+                              context.push('/contact/${ri(c, 'id')}'),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
-        ],
+        KitButton(
+          key: const Key('search.clear'),
+          tr(fa, 'پاک کردن جست‌وجو', 'Clear search'),
+          onPressed: q.isEmpty ? null : () => setState(_query.clear),
+        ),
+      ],
+    );
+  }
+}
+
+/// Offline help — kit pages/help.html.
+class HelpPage extends StatelessWidget {
+  const HelpPage({super.key});
+
+  void _guide(BuildContext context, String title, String body) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KitH2(title),
+              const SizedBox(height: 8),
+              KitParagraph(body),
+              KitButton(
+                context.fa ? 'متوجه شدم' : 'Got it',
+                primary: true,
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    return KitPage(
+      title: tr(fa, 'راهنمای آفلاین', 'Offline help'),
+      bottomNav: const DocumentsNavBar(),
+      children: [
+        KitSection(
+          title: tr(fa, 'راهنمای سریع', 'Quick guide'),
+          children: [
+            KitParagraph(
+              tr(
+                fa,
+                'برای فروش، ابتدا مشتری و کالا را انتخاب کنید. اسکن فقط به پیش‌نویس اضافه می‌کند. ثبت قطعی موجودی و حساب را تغییر می‌دهد.',
+                'To sell, first choose the customer and products. Scanning only adds to the draft. Posting changes stock and accounts.',
+              ),
+            ),
+            KitButton(
+              key: const Key('help.new-invoice'),
+              tr(fa, 'ایجاد فاکتور', 'Create invoice'),
+              icon: 'receipt',
+              onPressed: () => context.push('/document-edit/sale/0'),
+            ),
+            KitButton(
+              key: const Key('help.scan'),
+              tr(fa, 'راهنمای اسکن', 'Scanning guide'),
+              icon: 'scan',
+              onPressed: () => _guide(
+                context,
+                tr(fa, 'راهنمای اسکن', 'Scanning guide'),
+                tr(
+                  fa,
+                  'در فاکتور، «اسکن بارکد / QR» را بزنید و بارکد کالا را داخل کادر سبز نگه دارید. کالای پیدا‌شده فقط به پیش‌نویس اضافه می‌شود. اگر دوربین در دسترس نیست، کد را دستی وارد کنید. بارکد ناشناخته را می‌توانید به یک کالا متصل کنید.',
+                  'In an invoice, tap "Scan barcode / QR" and keep the barcode inside the green frame. A found product is only added to the draft. If the camera is unavailable, enter the code manually. An unknown barcode can be linked to a product.',
+                ),
+              ),
+            ),
+            KitButton(
+              key: const Key('help.export'),
+              tr(fa, 'راهنمای خروجی', 'Export guide'),
+              icon: 'pdf',
+              onPressed: () => _guide(
+                context,
+                tr(fa, 'راهنمای خروجی', 'Export guide'),
+                tr(
+                  fa,
+                  'از صفحه هر فاکتور «خروجی PDF» را بزنید، اندازه کاغذ و زبان را انتخاب کنید، پیش‌نمایش را ببینید و سپس فایل را ذخیره، چاپ یا اشتراک‌گذاری کنید. گزارش‌ها خروجی CSV دارند و پشتیبان کامل از «پشتیبان‌گیری» گرفته می‌شود.',
+                  'From any invoice tap "PDF export", choose paper size and language, check the preview, then save, print or share the file. Reports export to CSV, and a full backup is made from Backup.',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
