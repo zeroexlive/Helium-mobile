@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'kit_assets.dart';
 
-/// Flutter mirror of the Green v2 kit's CSS primitives (style.css).
+/// Flutter mirror of the Finance Edition v3 kit's CSS primitives
+/// (style.css, assets/tokens.json).
 /// Every screen in pages/*.html is built from these classes, so each
 /// screen is translated 1:1 into these widgets:
 ///
@@ -29,51 +31,74 @@ import 'kit_assets.dart';
 ///  .paper            -> KitPaper (invoice paper)
 ///  .nav              -> KitBottomNav
 abstract final class Kit {
-  static const bg = Color(0xFFF3F6F5);
+  // Finance Edition v3 tokens (assets/tokens.json + style.css).
+  static const bg = Color(0xFFFFFFFF);
+  static const canvas = Color(0xFFF5F6F5);
   static const surface = Colors.white;
-  static const text = Color(0xFF18332A);
-  static const muted = Color(0xFF536E60);
-  static const small = Color(0xFF647778);
-  static const green = Color(0xFF0B7A3E);
-  static const greenDeep = Color(0xFF0B6739);
-  static const mint = Color(0xFFE3F2E7);
-  static const notice = Color(0xFFE8F5EB);
-  static const chipFirst = Color(0xFFE2F4E7);
-  static const border = Color(0xFFDCE7DF);
-  static const line = Color(0xFFEDF1F0);
-  static const itemLine = Color(0xFFE2E9E7);
-  static const inputFill = Color(0xFFFBFDFB);
-  static const navActive = Color(0xFFE3F3E8);
+  static const text = Color(0xFF152820);
+  static const muted = Color(0xFF63756A);
+  static const small = Color(0xFF63756A);
+  static const green = Color(0xFF087A43);
+  static const greenDeep = Color(0xFF064E3B);
+  static const lime = Color(0xFFDDF5B5);
+  static const mint = Color(0xFFE6F5EB);
+  static const expense = Color(0xFFF07865);
+  static const notice = Color(0xFFE6F5EB);
+  static const chipFirst = lime;
+  static const chipBg = Color(0xFFF3F5F3);
+  static const chipBorder = Color(0xFFE7ECE8);
+  static const chipText = Color(0xFF40584A);
+  static const border = Color(0xFFDFE7E1);
+  static const sectionBorder = Color(0xFFE6EBE7);
+  static const headerBorder = Color(0xFFE4EAE5);
+  static const inputBorder = Color(0xFFDFE6E0);
+  static const line = Color(0xFFEDF0ED);
+  static const itemLine = Color(0xFFE6EBE7);
+  static const inputFill = Color(0xFFF8FAF8);
+  static const searchFill = Color(0xFFF3F5F3);
+  static const navActive = lime;
+  static const navBorder = Color(0xFFE9EDE9);
   static const shadow = Color(0x10234B33);
   static const metricColors = [
-    Color(0xFFEEF8F0),
-    Color(0xFFFFF8ED),
-    Color(0xFFFFF1F0),
-    Color(0xFFEFF8FC),
+    Color(0xFFF5F8F5),
+    Color(0xFFFFF3EB),
+    Color(0xFFF2F5E7),
+    Color(0xFFEFF5FA),
+  ];
+  static const tileColors = [
+    Color(0xFFF1F7F2),
+    Color(0xFFF6F5EB),
+    Color(0xFFEDF3FA),
+  ];
+  static const bubbleColors = [
+    Color(0xFFE6F5EB),
+    Color(0xFFFFF0E7),
+    Color(0xFFEFF4DB),
+    Color(0xFFE9F1FA),
+    Color(0xFFE6F5EB),
   ];
   // dark
-  static const dBg = Color(0xFF15231D);
-  static const dSurface = Color(0xFF23362B);
-  static const dHeader = Color(0xFF22362A);
-  static const dBorder = Color(0xFF33483B);
-  static const dInput = Color(0xFF25392D);
+  static const dBg = Color(0xFF14211B);
+  static const dSurface = Color(0xFF1F3026);
+  static const dHeader = Color(0xFF1F3026);
+  static const dBorder = Color(0xFF35483A);
+  static const dInput = Color(0xFF293D30);
   static const dInputBorder = Color(0xFF3C5544);
   static const dText = Color(0xFFE8F2EB);
-  static const dMuted = Color(0xFFA7BCB9);
-  static const dHero = Color(0xFF284A35);
-  static const dNotice = Color(0xFF19433E);
-  static const dNoticeText = Color(0xFFD0F0E7);
+  static const dMuted = Color(0xFFB3C4B9);
+  static const dHero = Color(0xFF254A35);
+  static const dNotice = Color(0xFF254A35);
+  static const dNoticeText = Color(0xFFE8F2EB);
 
   static bool dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
   static Color surfaceOf(BuildContext c) => dark(c) ? dSurface : surface;
   static Color textOf(BuildContext c) => dark(c) ? dText : text;
   static Color mutedOf(BuildContext c) => dark(c) ? dMuted : small;
   static Color greenOf(BuildContext c) =>
-      dark(c) ? const Color(0xFF5FE0BD) : greenDeep;
+      dark(c) ? const Color(0xFF9AE4AC) : green;
 
-  static const softShadow = [
-    BoxShadow(color: shadow, blurRadius: 18, offset: Offset(0, 4)),
-  ];
+  /// v3 surfaces are flat (1px hairline borders, no drop shadow).
+  static const softShadow = <BoxShadow>[];
 }
 
 /// `header`: logo (start), centered title, round back control (end).
@@ -88,7 +113,13 @@ class KitHeader extends StatelessWidget implements PreferredSizeWidget {
     this.showLogo = true,
     this.backFirst = false,
     this.trailing,
+    this.titleFirst = false,
+    this.action,
   });
+
+  /// Dashboard header: `h1` first, then the logo and [action].
+  final bool titleFirst;
+  final Widget? action;
 
   final String title;
   final VoidCallback? onBack;
@@ -98,29 +129,31 @@ class KitHeader extends StatelessWidget implements PreferredSizeWidget {
   final Widget? trailing;
 
   @override
-  Size get preferredSize => const Size.fromHeight(70);
+  Size get preferredSize => const Size.fromHeight(76);
 
   @override
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
-    final logo = SizedBox(
-      width: 42,
-      height: 42,
-      child: showLogo
-          ? const Center(child: KitImage('helium-mark', width: 32, height: 32))
-          : null,
-    );
-    final back = SizedBox(
-      width: 42,
-      height: 42,
-      child: showBack
-          ? Material(
-              color: dark ? Kit.dBorder : Colors.white,
-              shape: const CircleBorder(),
-              elevation: 0,
+    final logo = showLogo
+        ? const SizedBox(
+            width: 32,
+            height: 32,
+            child: KitImage('helium-mark', fit: BoxFit.contain),
+          )
+        : const SizedBox(width: 0);
+    final back = showBack
+        ? SizedBox(
+            width: 44,
+            height: 44,
+            child: Material(
+              color: dark ? Kit.dSurface : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: dark ? Kit.dBorder : Kit.headerBorder),
+              ),
               child: InkWell(
                 key: const Key('header.back'),
-                customBorder: const CircleBorder(),
+                borderRadius: BorderRadius.circular(16),
                 onTap: onBack ?? () => Navigator.of(context).maybePop(),
                 child: Center(
                   child: Semantics(
@@ -130,51 +163,102 @@ class KitHeader extends StatelessWidget implements PreferredSizeWidget {
                     button: true,
                     child: KitIcon(
                       'back',
-                      size: 21,
-                      color: dark ? Kit.dText : Kit.text,
+                      size: 22,
+                      color: dark ? Kit.dText : Kit.green,
                     ),
                   ),
                 ),
               ),
-            )
-          : null,
-    );
+            ),
+          )
+        : const SizedBox(width: 44, height: 44);
     final titleW = Expanded(
       child: Text(
         title,
-        textAlign: TextAlign.center,
+        textAlign: TextAlign.start,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontFamily: 'Vazirmatn',
-          fontSize: 19,
+          fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: dark ? Kit.dText : Kit.greenDeep,
+          color: Kit.textOf(context),
         ),
       ),
     );
     return Material(
-      color: dark ? Kit.dHeader : Kit.bg,
+      color: dark ? Kit.dHeader : Colors.white,
       child: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: backFirst
-                ? [
-                    back,
-                    const SizedBox(width: 12),
-                    titleW,
-                    const SizedBox(width: 12),
-                    trailing ?? logo,
-                  ]
-                : [
-                    trailing ?? logo,
-                    const SizedBox(width: 12),
-                    titleW,
-                    const SizedBox(width: 12),
-                    back,
-                  ],
+        child: SizedBox(
+          height: 76,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+            child: Row(
+              children: titleFirst
+                  ? [
+                      titleW,
+                      const SizedBox(width: 12),
+                      logo,
+                      if (action != null) ...[
+                        const SizedBox(width: 12),
+                        action!,
+                      ],
+                    ]
+                  : backFirst
+                  ? [
+                      back,
+                      const SizedBox(width: 12),
+                      titleW,
+                      const SizedBox(width: 12),
+                      trailing ?? logo,
+                    ]
+                  : [
+                      trailing ?? logo,
+                      const SizedBox(width: 12),
+                      titleW,
+                      const SizedBox(width: 12),
+                      back,
+                    ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `header a`: 44dp square outlined control (e.g. the dashboard bell).
+class KitHeaderButton extends StatelessWidget {
+  const KitHeaderButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+  final String icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Kit.dark(context);
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: Material(
+        color: dark ? Kit.dSurface : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: dark ? Kit.dBorder : Kit.headerBorder),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Semantics(
+            label: label,
+            button: true,
+            child: Center(child: KitIcon(icon, size: 22)),
           ),
         ),
       ),
@@ -197,7 +281,12 @@ class KitPage extends StatelessWidget {
     this.bottomBar,
     this.floating,
     this.controller,
+    this.titleFirst = false,
+    this.headerAction,
   });
+
+  final bool titleFirst;
+  final Widget? headerAction;
 
   /// Null hides the header (onboarding pages have no header).
   final String? title;
@@ -226,13 +315,15 @@ class KitPage extends StatelessWidget {
               showBack: showBack,
               backFirst: backFirst,
               trailing: headerTrailing,
+              titleFirst: titleFirst,
+              action: headerAction,
             ),
       body: SafeArea(
         top: title == null,
         bottom: false,
         child: ListView(
           controller: controller,
-          padding: EdgeInsets.fromLTRB(16, 12, 16, bottomNav != null ? 24 : 32),
+          padding: EdgeInsets.fromLTRB(22, 4, 22, bottomNav != null ? 24 : 32),
           children: children,
         ),
       ),
@@ -300,16 +391,15 @@ class KitSection extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: color ?? (dark ? Kit.dSurface : Kit.surface),
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: dark ? Kit.dBorder : Colors.white),
-        boxShadow: dark ? null : Kit.softShadow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: dark ? Kit.dBorder : Kit.sectionBorder),
       ),
       child: onTap == null
           ? content
           : Material(
               type: MaterialType.transparency,
               child: InkWell(
-                borderRadius: BorderRadius.circular(23),
+                borderRadius: BorderRadius.circular(18),
                 onTap: onTap,
                 child: content,
               ),
@@ -318,9 +408,9 @@ class KitSection extends StatelessWidget {
   }
 }
 
-/// `h2` (16sp bold).
+/// `h2` (17sp bold).
 class KitH2 extends StatelessWidget {
-  const KitH2(this.text, {super.key, this.size = 16});
+  const KitH2(this.text, {super.key, this.size = 17});
   final String text;
   final double size;
   @override
@@ -351,7 +441,7 @@ class KitSectionHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 18, bottom: 10),
+    padding: const EdgeInsets.only(top: 22, bottom: 10),
     child: Row(
       children: [
         Expanded(child: KitH2(title)),
@@ -363,7 +453,7 @@ class KitSectionHead extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Text(
                 action!,
-                style: const TextStyle(fontSize: 12, color: Kit.green),
+                style: TextStyle(fontSize: 12, color: Kit.greenOf(context)),
               ),
             ),
           ),
@@ -390,16 +480,16 @@ class KitHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      constraints: const BoxConstraints(minHeight: 150),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: dark ? Kit.dHero : Kit.mint,
-        borderRadius: BorderRadius.circular(28),
+        color: dark ? Kit.dHero : Kit.lime,
+        borderRadius: BorderRadius.circular(26),
       ),
       child: Row(
         children: [
           Expanded(
+            flex: 58,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -408,9 +498,9 @@ class KitHero extends StatelessWidget {
                   Text(
                     kicker!,
                     style: TextStyle(
-                      fontSize: 19,
+                      fontSize: 23,
                       fontWeight: FontWeight.w700,
-                      color: dark ? const Color(0xFFD2EAD8) : Kit.greenDeep,
+                      color: dark ? Kit.dText : Kit.text,
                     ),
                   ),
                 const SizedBox(height: 6),
@@ -429,7 +519,9 @@ class KitHero extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.6,
-                      color: dark ? const Color(0xFFD2EAD8) : Kit.muted,
+                      color: dark
+                          ? const Color(0xFFC0DACA)
+                          : const Color(0xFF526C49),
                     ),
                   ),
                 ],
@@ -437,12 +529,12 @@ class KitHero extends StatelessWidget {
             ),
           ),
           if (image != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: KitImage(image!, fit: BoxFit.contain),
-              ),
+              flex: 42,
+              child: image!.endsWith('.svg')
+                  ? KitIcon(image!.replaceAll('.svg', ''), size: 120)
+                  : KitImage(image!, fit: BoxFit.contain),
             ),
           ],
         ],
@@ -459,7 +551,7 @@ class KitTileItem {
   final Key? key;
 }
 
-/// `.roundtiles`: up to 5 round white bubbles with bold labels.
+/// `.roundtiles`: up to 5 tinted 48dp rounded squares with labels.
 class KitRoundTiles extends StatelessWidget {
   const KitRoundTiles(this.items, {super.key});
   final List<KitTileItem> items;
@@ -468,36 +560,41 @@ class KitRoundTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 22),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final it in items)
+          for (var i = 0; i < items.length; i++)
             Expanded(
               child: InkWell(
-                key: it.key,
-                onTap: it.onTap,
-                borderRadius: BorderRadius.circular(16),
+                key: items[i].key,
+                onTap: items[i].onTap,
+                borderRadius: BorderRadius.circular(15),
                 child: Column(
                   children: [
                     Container(
-                      width: 58,
-                      height: 58,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
-                        color: dark ? Kit.dHeader : Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: dark ? null : Kit.softShadow,
+                        color: dark
+                            ? Kit.dInput
+                            : Kit.bubbleColors[i % Kit.bubbleColors.length],
+                        borderRadius: BorderRadius.circular(15),
+                        border: dark
+                            ? Border.all(color: Kit.dInputBorder)
+                            : null,
                       ),
                       alignment: Alignment.center,
-                      child: KitIcon(it.icon, size: 27, color: Kit.green),
+                      child: KitIcon(items[i].icon, size: 24),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 6),
                     Text(
-                      it.label,
+                      items[i].label,
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
                         color: Kit.textOf(context),
                       ),
                     ),
@@ -512,7 +609,16 @@ class KitRoundTiles extends StatelessWidget {
   }
 }
 
-/// `.tiles`: 4-column white cards, icon over label.
+/// Background of the i-th `.tiles` card (CSS nth-child, 1-based; the
+/// 3n rule is declared last so it wins over 2n).
+Color kitTileColor(int i) {
+  final n = i + 1;
+  if (n % 3 == 0) return Kit.tileColors[2];
+  if (n % 2 == 0) return Kit.tileColors[1];
+  return Kit.tileColors[0];
+}
+
+/// `.tiles`: 4-column tinted cards (radius 14), icon over label.
 class KitTiles extends StatelessWidget {
   const KitTiles(this.items, {super.key, this.columns = 4});
   final List<KitTileItem> items;
@@ -525,43 +631,43 @@ class KitTiles extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 14),
       child: GridView.count(
         crossAxisCount: columns,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
+        mainAxisSpacing: 9,
+        crossAxisSpacing: 9,
         shrinkWrap: true,
         childAspectRatio: 0.92,
         physics: const NeverScrollableScrollPhysics(),
         children: [
-          for (final it in items)
+          for (var i = 0; i < items.length; i++)
             Material(
-              color: dark ? Kit.dHeader : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              elevation: 0,
-              shadowColor: Kit.shadow,
+              color: dark ? Kit.dInput : kitTileColor(i),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: dark
+                    ? const BorderSide(color: Kit.dInputBorder)
+                    : BorderSide.none,
+              ),
               child: InkWell(
-                key: it.key,
-                borderRadius: BorderRadius.circular(20),
-                onTap: it.onTap,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: dark ? null : Kit.softShadow,
-                  ),
+                key: items[i].key,
+                borderRadius: BorderRadius.circular(14),
+                onTap: items[i].onTap,
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 4,
+                    vertical: 13,
+                    horizontal: 5,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      KitIcon(it.icon, size: 26, color: Kit.green),
+                      KitIcon(items[i].icon, size: 26),
                       const SizedBox(height: 7),
                       Text(
-                        it.label,
+                        items[i].label,
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11,
+                          fontWeight: FontWeight.w600,
                           color: Kit.textOf(context),
                         ),
                       ),
@@ -618,22 +724,21 @@ class KitMetrics extends StatelessWidget {
 
   Widget _metric(BuildContext context, KitMetric m, int i, bool dark) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      constraints: const BoxConstraints(minHeight: 100),
+      margin: const EdgeInsets.only(bottom: 10),
+      constraints: const BoxConstraints(minHeight: 105),
       decoration: BoxDecoration(
-        color: dark ? Kit.dSurface : Kit.metricColors[i % 4],
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: dark ? Kit.dBorder : Colors.white),
-        boxShadow: dark ? null : Kit.softShadow,
+        color: dark ? Kit.dInput : Kit.metricColors[i % 4],
+        borderRadius: BorderRadius.circular(18),
+        border: dark ? Border.all(color: Kit.dInputBorder) : null,
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           key: m.key,
-          borderRadius: BorderRadius.circular(23),
+          borderRadius: BorderRadius.circular(18),
           onTap: m.onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -655,9 +760,9 @@ class KitMetrics extends StatelessWidget {
                       m.value,
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        color: Kit.greenOf(context),
+                        color: Kit.textOf(context),
                       ),
                     ),
                   ),
@@ -704,7 +809,7 @@ class KitRecord extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
     final row = Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
         border: divider
             ? Border(bottom: BorderSide(color: dark ? Kit.dBorder : Kit.line))
@@ -713,8 +818,8 @@ class KitRecord extends StatelessWidget {
       child: Row(
         children: [
           if (leadingIcon != null) ...[
-            KitIcon(leadingIcon!, size: 21, color: Kit.green),
-            const SizedBox(width: 8),
+            KitIcon(leadingIcon!, size: 22),
+            const SizedBox(width: 9),
           ],
           Expanded(
             child: Column(
@@ -737,7 +842,7 @@ class KitRecord extends StatelessWidget {
             ),
           ),
           if (status != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 9),
             Text(
               status!,
               style: TextStyle(
@@ -750,7 +855,7 @@ class KitRecord extends StatelessWidget {
           ?trailing,
           if (showChevron) ...[
             const SizedBox(width: 8),
-            KitIcon('chevron', size: 14, color: Kit.mutedOf(context)),
+            KitIcon('chevron', size: 16),
           ],
         ],
       ),
@@ -777,7 +882,7 @@ class KitKV extends StatelessWidget {
           label,
           style: TextStyle(fontSize: 11, color: Kit.mutedOf(context)),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             value,
@@ -799,7 +904,7 @@ class KitChip {
   final Key? key;
 }
 
-/// `.chips`: pill chips; selected (or first) is mint.
+/// `.chips`: rounded chips; selected (or first) is lime.
 class KitChips extends StatelessWidget {
   const KitChips(this.chips, {super.key, this.firstSelected = true});
   final List<KitChip> chips;
@@ -810,39 +915,54 @@ class KitChips extends StatelessWidget {
     final dark = Kit.dark(context);
     final anySel = chips.any((c) => c.selected);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             for (var i = 0; i < chips.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Material(
-                color: (anySel ? chips[i].selected : (firstSelected && i == 0))
-                    ? (dark ? Kit.dNotice : Kit.chipFirst)
-                    : (dark ? Kit.dSurface : Colors.white),
-                shape: StadiumBorder(
-                  side: BorderSide(color: dark ? Kit.dBorder : Kit.border),
-                ),
-                child: InkWell(
-                  key: chips[i].key,
-                  customBorder: const StadiumBorder(),
-                  onTap: chips[i].onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
+              if (i > 0) const SizedBox(width: 7),
+              () {
+                final sel = anySel
+                    ? chips[i].selected
+                    : (firstSelected && i == 0);
+                final bg = sel ? Kit.lime : (dark ? Kit.dInput : Kit.chipBg);
+                return Material(
+                  color: bg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: sel
+                          ? Kit.lime
+                          : (dark ? Kit.dInputBorder : Kit.chipBorder),
                     ),
-                    child: Text(
-                      chips[i].label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: dark ? Kit.dNoticeText : Kit.greenDeep,
+                  ),
+                  child: InkWell(
+                    key: chips[i].key,
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: chips[i].onTap,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        child: Text(
+                          chips[i].label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
+                            color: sel
+                                ? Kit.greenDeep
+                                : (dark ? Kit.dText : Kit.chipText),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }(),
             ],
           ],
         ),
@@ -883,33 +1003,25 @@ class KitButton extends StatelessWidget {
         ? (danger ? const Color(0xFFB74242) : Kit.green)
         : (dark ? Kit.dInput : Colors.white);
     final enabled = onPressed != null && !busy;
+    // v3: disabled secondary buttons turn muted; primary keeps colour
+    // at reduced opacity so the state stays perceivable.
+    final fgEff = !enabled && !primary ? Kit.mutedOf(context) : fg;
     return Padding(
       padding: margin,
       child: Opacity(
-        opacity: enabled ? 1 : 0.6,
+        opacity: enabled || !primary ? 1 : 0.6,
         child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: dark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x09234B33),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-          ),
+          decoration: const BoxDecoration(),
           child: Material(
             color: bg,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(14),
               side: BorderSide(
                 color: primary ? bg : (dark ? Kit.dInputBorder : Kit.border),
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(14),
               onTap: enabled ? onPressed : null,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -927,11 +1039,15 @@ class KitButton extends StatelessWidget {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: fg,
+                            color: fgEff,
                           ),
                         )
                       else if (icon != null)
-                        KitIcon(icon!, size: 21, color: fg),
+                        KitIcon(
+                          icon!,
+                          size: 22,
+                          color: primary ? Colors.white : null,
+                        ),
                       if (busy || icon != null) const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -940,8 +1056,8 @@ class KitButton extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'Vazirmatn',
                             fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: fg,
+                            fontWeight: FontWeight.w600,
+                            color: fgEff,
                           ),
                         ),
                       ),
@@ -982,7 +1098,7 @@ InputDecoration kitInputDecoration(
 }) {
   final dark = Kit.dark(context);
   OutlineInputBorder b(Color c) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(15),
+    borderRadius: BorderRadius.circular(13),
     borderSide: BorderSide(color: c),
   );
   return InputDecoration(
@@ -994,8 +1110,8 @@ InputDecoration kitInputDecoration(
     isDense: true,
     fillColor: dark ? Kit.dInput : Kit.inputFill,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-    border: b(dark ? Kit.dInputBorder : Kit.border),
-    enabledBorder: b(dark ? Kit.dInputBorder : Kit.border),
+    border: b(dark ? Kit.dInputBorder : Kit.inputBorder),
+    enabledBorder: b(dark ? Kit.dInputBorder : Kit.inputBorder),
     focusedBorder: b(Kit.green),
     hintStyle: TextStyle(color: Kit.mutedOf(context), fontSize: 14),
   );
@@ -1086,7 +1202,7 @@ class KitSelect<T> extends StatelessWidget {
       key: fieldKey,
       initialValue: value,
       isExpanded: true,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(13),
       items: [
         for (final (v, l) in items)
           DropdownMenuItem<T>(value: v, child: Text(l)),
@@ -1104,7 +1220,7 @@ class KitLabel extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1112,7 +1228,7 @@ class KitLabel extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
             color: Kit.textOf(context),
           ),
         ),
@@ -1148,16 +1264,56 @@ class KitSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
+    final fill = dark ? Kit.dInput : Kit.searchFill;
+    if (large && readOnly) {
+      // `.btn.search`: a tappable bar that opens the search screen.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Material(
+          color: fill,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            key: fieldKey,
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const KitIcon('search', size: 22),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Kit.mutedOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final pill = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(32),
-      borderSide: BorderSide(color: dark ? Kit.dBorder : Colors.white),
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide.none,
     );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: dark ? null : Kit.softShadow,
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
         key: fieldKey,
         controller: controller,
@@ -1167,31 +1323,18 @@ class KitSearch extends StatelessWidget {
         style: TextStyle(fontSize: 14, color: Kit.textOf(context)),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: large
-              ? const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Kit.greenDeep,
-                )
-              : TextStyle(fontSize: 14, color: Kit.mutedOf(context)),
+          hintStyle: TextStyle(fontSize: 12, color: Kit.mutedOf(context)),
           filled: true,
-          fillColor: dark ? Kit.dSurface : Colors.white,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: large ? 16 : 13,
+          fillColor: fill,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 15,
           ),
-          prefixIcon: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 14, end: 8),
-            child: KitIcon(
-              'search',
-              size: 21,
-              color: large ? Kit.greenDeep : Kit.mutedOf(context),
-            ),
-          ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 40),
           border: pill,
           enabledBorder: pill,
-          focusedBorder: pill.copyWith(
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
             borderSide: const BorderSide(color: Kit.green),
           ),
         ),
@@ -1214,13 +1357,13 @@ class KitNotice extends StatelessWidget {
         : (dark ? Kit.dNoticeText : Kit.greenDeep);
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: warning
-            ? const Color(0xFFFFF8ED)
+            ? const Color(0xFFFFF3EB)
             : (dark ? Kit.dNotice : Kit.notice),
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1247,19 +1390,26 @@ class KitBrand extends StatelessWidget {
   final String? subtitle;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 24),
+    padding: const EdgeInsets.only(top: 18, bottom: 28),
     child: Column(
       children: [
-        const KitImage('helium-mark', width: 76, height: 76),
+        const KitImage(
+          'helium-mark',
+          width: 66,
+          height: 66,
+          fit: BoxFit.contain,
+        ),
         Text(
           'Helium',
           style: TextStyle(
             fontFamily: 'Vazirmatn',
-            fontSize: 32,
+            fontSize: 30,
+            letterSpacing: -1,
             fontWeight: FontWeight.w700,
-            color: Kit.dark(context) ? Kit.dText : const Color(0xFF172B2B),
+            color: Kit.dark(context) ? Kit.dText : Kit.greenDeep,
           ),
         ),
+        const SizedBox(height: 4),
         Text(
           subtitle ??
               (Directionality.of(context) == TextDirection.rtl
@@ -1280,10 +1430,10 @@ class KitProgress extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(8),
     child: SizedBox(
-      height: 6,
+      height: 5,
       child: LinearProgressIndicator(
         value: value.clamp(0, 1),
-        backgroundColor: const Color(0xFFDBE9E5),
+        backgroundColor: const Color(0xFFEDF1ED),
         color: Kit.green,
       ),
     ),
@@ -1296,11 +1446,11 @@ class KitBigTitle extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    padding: const EdgeInsets.only(top: 24, bottom: 12),
     child: Text(
       text,
       style: TextStyle(
-        fontSize: 23,
+        fontSize: 25,
         fontWeight: FontWeight.w700,
         color: Kit.textOf(context),
       ),
@@ -1315,7 +1465,7 @@ class KitParagraph extends StatelessWidget {
   final bool center;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 15),
+    padding: const EdgeInsets.only(bottom: 16),
     child: Text(
       text,
       textAlign: center ? TextAlign.center : null,
@@ -1367,7 +1517,7 @@ class KitScannerFrame extends StatelessWidget {
     borderRadius: BorderRadius.circular(24),
     child: Container(
       height: 290,
-      color: const Color(0xFF162C25),
+      color: const Color(0xFF152820),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1378,8 +1528,8 @@ class KitScannerFrame extends StatelessWidget {
               heightFactor: 0.44,
               child: Container(
                 decoration: BoxDecoration(
-                  border: Border.all(color: const Color(0xFF81E6A0), width: 3),
-                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFB7E985), width: 3),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Stack(
                   children: [
@@ -1387,7 +1537,7 @@ class KitScannerFrame extends StatelessWidget {
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 8),
                         height: 2,
-                        color: const Color(0xFF82EF9C),
+                        color: const Color(0xFFB7E985),
                       ),
                     ),
                     if (label != null)
@@ -1422,14 +1572,7 @@ class KitPaper extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(4),
-      border: Border.all(color: const Color(0xFFCBD5CF)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x15234B33),
-          blurRadius: 18,
-          offset: Offset(0, 4),
-        ),
-      ],
+      border: Border.all(color: const Color(0xFFD3DED5)),
     ),
     child: DefaultTextStyle.merge(
       style: const TextStyle(color: Kit.text),
@@ -1448,7 +1591,8 @@ class KitNavItem {
   final Key? key;
 }
 
-/// `.nav`: white bar, top radius 25, active item in a mint pill.
+/// `.nav`: white bar with a hairline top border; the active item sits
+/// in a lime pill, inactive icons are greyed (grayscale, 65% opacity).
 class KitBottomNav extends StatelessWidget {
   const KitBottomNav({
     super.key,
@@ -1460,62 +1604,71 @@ class KitBottomNav extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
 
+  static const _grey = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 0.65, 0,
+  ]);
+
   @override
   Widget build(BuildContext context) {
     final dark = Kit.dark(context);
     return Container(
       decoration: BoxDecoration(
-        color: dark ? Kit.dHeader : const Color(0xFFFCFEFD),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
-        border: Border.all(color: dark ? Kit.dBorder : Colors.white),
-        boxShadow: const [
-          BoxShadow(color: Kit.shadow, blurRadius: 20, offset: Offset(0, -4)),
-        ],
+        color: dark ? Kit.dSurface : Colors.white,
+        border: Border(
+          top: BorderSide(color: dark ? Kit.dBorder : Kit.navBorder),
+        ),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(5, 10, 5, 12),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
           child: Row(
             children: [
-              for (var i = 0; i < items.length; i++)
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
                 Expanded(
                   child: Semantics(
                     selected: i == index,
                     button: true,
                     child: InkWell(
                       key: items[i].key,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(14),
                       onTap: () => onTap(i),
                       child: Container(
-                        constraints: const BoxConstraints(minHeight: 52),
+                        constraints: const BoxConstraints(minHeight: 48),
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         decoration: i == index
                             ? BoxDecoration(
-                                color: dark ? Kit.dNotice : Kit.navActive,
-                                borderRadius: BorderRadius.circular(18),
+                                color: Kit.lime,
+                                borderRadius: BorderRadius.circular(14),
                               )
                             : null,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            KitIcon(
-                              items[i].icon,
-                              size: 21,
-                              color: i == index
-                                  ? Kit.green
-                                  : Kit.mutedOf(context),
-                            ),
+                            if (i == index)
+                              KitIcon(items[i].icon, size: 22)
+                            else
+                              ColorFiltered(
+                                colorFilter: _grey,
+                                child: KitIcon(items[i].icon, size: 22),
+                              ),
                             const SizedBox(height: 4),
                             Text(
                               items[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: i == index
                                     ? FontWeight.w700
                                     : FontWeight.w400,
                                 color: i == index
-                                    ? Kit.green
+                                    ? Kit.greenDeep
                                     : Kit.mutedOf(context),
                               ),
                             ),
@@ -1525,12 +1678,209 @@ class KitBottomNav extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// `.finance-card`: dark-green gradient hero with a large amount, two
+/// key/value figures and a link (dashboard).
+class KitFinanceCard extends StatelessWidget {
+  const KitFinanceCard({
+    super.key,
+    required this.label,
+    required this.amount,
+    required this.unit,
+    required this.leftLabel,
+    required this.leftValue,
+    required this.rightLabel,
+    required this.rightValue,
+    this.linkLabel,
+    this.onLink,
+    this.linkKey,
+  });
+  final String label;
+  final String amount;
+  final String unit;
+  final String leftLabel;
+  final String leftValue;
+  final String rightLabel;
+  final String rightValue;
+  final String? linkLabel;
+  final VoidCallback? onLink;
+  final Key? linkKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Kit.dark(context);
+    const sub = Color(0xFFDAEFE0);
+    Widget fig(String l, String v) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l, style: const TextStyle(fontSize: 11, color: sub)),
+        Text(
+          v,
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 18),
+      constraints: const BoxConstraints(minHeight: 180),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: const Alignment(-1, -0.6),
+          end: const Alignment(1, 0.6),
+          colors: dark
+              ? const [Color(0xFF075639), Color(0xFF116B42)]
+              : const [Color(0xFF075639), Color(0xFF128B50)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            end: -75,
+            top: -90,
+            child: Transform.rotate(
+              angle: 0.5236,
+              child: Container(
+                width: 210,
+                height: 210,
+                decoration: BoxDecoration(
+                  color: const Color(0x0CFFFFFF),
+                  borderRadius: BorderRadius.circular(45),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 11, color: sub)),
+                const SizedBox(height: 7),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      amount,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontSize: 32,
+                        letterSpacing: -1,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    unit,
+                    style: const TextStyle(fontSize: 11, color: sub),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.only(top: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: Color(0x30FFFFFF))),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      fig(rightLabel, rightValue),
+                      fig(leftLabel, leftValue),
+                    ],
+                  ),
+                ),
+                if (linkLabel != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: InkWell(
+                      key: linkKey,
+                      onTap: onLink,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          linkLabel!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFE1F8BF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.dashboard-lead`: greeting + page heading, with a small tag at the
+/// end.
+class KitDashboardLead extends StatelessWidget {
+  const KitDashboardLead({
+    super.key,
+    required this.greeting,
+    required this.title,
+    this.tag,
+  });
+  final String greeting;
+  final String title;
+  final String? tag;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                greeting,
+                style: TextStyle(fontSize: 12, color: Kit.mutedOf(context)),
+              ),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.w700,
+                  color: Kit.textOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (tag != null)
+          Text(
+            tag!,
+            style: TextStyle(fontSize: 12, color: Kit.mutedOf(context)),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Big amount (28sp, LTR, green) for summaries.
@@ -1548,6 +1898,93 @@ class KitAmount extends StatelessWidget {
         fontSize: size,
         fontWeight: FontWeight.w700,
         color: Kit.greenOf(context),
+      ),
+    ),
+  );
+}
+
+/// `.bars`: 7 vertical gradient bars (values 0..1) with start/end
+/// captions underneath.
+class KitBars extends StatelessWidget {
+  const KitBars({
+    super.key,
+    required this.values,
+    required this.startLabel,
+    required this.endLabel,
+  });
+  final List<double> values;
+  final String startLabel;
+  final String endLabel;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        height: 124,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < values.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: FractionallySizedBox(
+                      heightFactor: values[i].clamp(0.02, 1),
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(8),
+                            bottom: Radius.circular(3),
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFF16874A), Color(0xFFB7EBC8)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [KitSmall(startLabel), KitSmall(endLabel)],
+        ),
+      ),
+    ],
+  );
+}
+
+/// `.welcome-art`: the Finance hero illustration (max 300dp wide,
+/// centred, 12/20 vertical margin).
+class KitWelcomeArt extends StatelessWidget {
+  const KitWelcomeArt({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 20),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 300),
+        child: AspectRatio(
+          aspectRatio: 320 / 220,
+          child: SvgPicture.asset(
+            'assets/icons/finance-hero.svg',
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          ),
+        ),
       ),
     ),
   );
