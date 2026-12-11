@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
-import '../widgets/kit_assets.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/strings.dart';
 import '../data/db.dart';
+import '../data/repository.dart';
 import '../widgets/common.dart';
+import '../widgets/kit_ui.dart';
+import 'onboarding.dart';
+
+String _errText(BuildContext context, Object e) =>
+    e is HeliumException ? e.message(context.fa) : '$e';
+
+// ---------------------------------------------------------------------------
+// on-login / on-login-error
+// ---------------------------------------------------------------------------
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -25,6 +34,7 @@ class _LoginPageState extends State<LoginPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       final app = context.app;
       final s = await app.repo.settings();
       final remembered = s['auth.remember_user'] ?? '';
@@ -59,12 +69,15 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       _password.clear();
       if (mounted) {
+        final msg = _errText(context, e);
         setState(
-          () => _error = tr(
-            context.fa,
-            'نام کاربری یا رمز عبور صحیح نیست.',
-            'Incorrect username or password.',
-          ),
+          () => _error = msg.isEmpty
+              ? tr(
+                  context.fa,
+                  'نام کاربری یا رمز عبور صحیح نیست.',
+                  'Incorrect username or password.',
+                )
+              : msg,
         );
       }
     } finally {
@@ -72,114 +85,202 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  void _openRemove() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const RemovePasswordPage()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
     final app = context.app;
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const SizedBox(height: 40),
-            const BrandHeader(),
-            const SizedBox(height: 20),
-            Text(
-              app.business == null
-                  ? tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium')
-                  : rs(app.business!, 'name'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall,
+    final failed = _error.isNotEmpty;
+    final usernameField = KitField(
+      key: const Key('login.username'),
+      fieldKey: const Key('login.username.input'),
+      label: tr(fa, 'نام کاربری', 'Username'),
+      hint: tr(fa, 'نام کاربری', 'Username'),
+      controller: _username,
+      ltr: true,
+    );
+    final passwordField = OnbPasswordField(
+      key: const Key('login.password'),
+      label: tr(fa, 'رمز عبور', 'Password'),
+      controller: _password,
+      actionId: 'login.password',
+    );
+    final removeButton = KitButton(
+      tr(fa, 'حذف رمز عبور', 'Remove password'),
+      key: const Key('login.remove'),
+      onPressed: _busy ? null : _openRemove,
+    );
+
+    if (failed) {
+      // Reference: pages/on-login-error.html
+      return OnbPage(
+        key: const ValueKey('login.error'),
+        progress: 0.14,
+        title: tr(fa, 'ورود ناموفق', 'Login failed'),
+        subtitle: _error,
+        children: [
+          usernameField,
+          passwordField,
+          KitNotice(
+            tr(
+              fa,
+              'پس از چند تلاش ناموفق، ورود موقتاً با تأخیر انجام می‌شود.',
+              'After several failed attempts, login is temporarily delayed.',
             ),
-            const SizedBox(height: 28),
-            if (_error.isNotEmpty)
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(_error),
-                ),
-              ),
-            TextFieldX(
-              key: const Key('login.username'),
-              controller: _username,
-              labelFa: 'نام کاربری',
-              labelEn: 'Username',
-              textDirection: TextDirection.ltr,
-            ),
-            PasswordField(
-              key: const Key('login.password'),
-              controller: _password,
-              labelFa: 'رمز عبور',
-              labelEn: 'Password',
-              actionId: 'login.password',
-            ),
-            CheckboxListTile(
-              key: const Key('login.remember'),
-              title: Text(
-                tr(fa, 'نام کاربری را به خاطر بسپار', 'Remember username'),
-              ),
-              value: _remember,
-              onChanged: (v) => setState(() => _remember = v ?? true),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              key: const Key('login.submit'),
-              onPressed: _busy ? null : _submit,
-              child: Text(tr(fa, 'ورود', 'Log in')),
-            ),
-            const SizedBox(height: 12),
-            TextButton(
-              key: const Key('login.remove'),
-              onPressed: () => context.push('/remove-password'),
-              child: Text(
-                tr(
-                  fa,
-                  'حذف رمز عبور با کلید اضطراری',
-                  'Remove password with recovery key',
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+          KitButton(
+            tr(fa, 'تلاش مجدد', 'Try again'),
+            key: const Key('login.submit'),
+            primary: true,
+            busy: _busy,
+            onPressed: _submit,
+          ),
+          removeButton,
+        ],
+      );
+    }
+
+    // Reference: pages/on-login.html
+    final business = app.business;
+    return OnbPage(
+      key: const ValueKey('login.form'),
+      progress: 0.14,
+      title: tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
+      subtitle: tr(
+        fa,
+        'برای ورود، اطلاعات حساب محلی را وارد کنید.',
+        'Enter your local account details to sign in.',
       ),
+      children: [
+        if (business != null)
+          KitSelect<int>(
+            key: const Key('login.business'),
+            label: tr(fa, 'کسب‌وکار', 'Business'),
+            value: 0,
+            items: [(0, rs(business, 'name'))],
+            onChanged: null,
+          ),
+        usernameField,
+        passwordField,
+        OnbCheckField(
+          label: tr(fa, 'نام کاربری را به خاطر بسپار', 'Remember username'),
+          value: _remember,
+          toggleKey: const Key('login.remember'),
+          onChanged: (v) => setState(() => _remember = v),
+        ),
+        KitNotice(
+          tr(
+            fa,
+            'بدون ایمیل، پیامک یا اتصال اینترنت.',
+            'No email, SMS or internet connection.',
+          ),
+        ),
+        KitButton(
+          tr(fa, 'ورود', 'Log in'),
+          key: const Key('login.submit'),
+          primary: true,
+          busy: _busy,
+          onPressed: _submit,
+        ),
+        removeButton,
+        KitButton(
+          tr(fa, 'خروج', 'Exit'),
+          key: const Key('login.exit'),
+          primary: true,
+          onPressed: _busy ? null : () => SystemNavigator.pop(),
+        ),
+      ],
     );
   }
 }
 
-class AccountSelectPage extends StatelessWidget {
+// ---------------------------------------------------------------------------
+// on-no-password
+// ---------------------------------------------------------------------------
+
+class AccountSelectPage extends StatefulWidget {
   const AccountSelectPage({super.key});
 
   @override
+  State<AccountSelectPage> createState() => _AccountSelectPageState();
+}
+
+class _AccountSelectPageState extends State<AccountSelectPage> {
+  int? _userId;
+
+  @override
   Widget build(BuildContext context) {
     final fa = context.fa;
     final app = context.app;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'انتخاب حساب محلی', 'Select local account')),
+    final users = app.allUsers
+        .where((u) => rs(u, 'protection') != 'password')
+        .toList();
+    final selectedId =
+        _userId ?? (users.isEmpty ? null : ri(users.first, 'id'));
+    final selected = users.where((u) => ri(u, 'id') == selectedId).firstOrNull;
+    return OnbPage(
+      progress: 0.14,
+      title: tr(fa, 'انتخاب حساب محلی', 'Select local account'),
+      subtitle: tr(
+        fa,
+        'این حساب برای ورود به رمز عبور نیاز ندارد.',
+        'This account does not need a password to sign in.',
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: app.allUsers
-            .map(
-              (u) => Card(
-                child: ListTile(
-                  key: Key('no-password.select.${ri(u, 'id')}'),
-                  leading: const CircleAvatar(child: KitIcon('user')),
-                  title: Text(rs(u, 'display_name')),
-                  subtitle: Text(rs(u, 'username')),
-                  onTap: () {
-                    app.signIn(u);
-                    context.go('/home');
-                  },
-                ),
+      children: [
+        KitSelect<int>(
+          key: const Key('no-password.account'),
+          label: tr(fa, 'حساب محلی', 'Local account'),
+          value: selectedId,
+          items: [
+            for (final u in users)
+              (
+                ri(u, 'id'),
+                rs(u, 'display_name').isEmpty
+                    ? rs(u, 'username')
+                    : '${rs(u, 'display_name')} (${rs(u, 'username')})',
               ),
-            )
-            .toList(),
-      ),
+          ],
+          onChanged: (v) => setState(() => _userId = v),
+        ),
+        KitNotice(
+          tr(
+            fa,
+            'در حالت تک‌کاربره می‌توان این صفحه را رد کرد.',
+            'In single-user mode this screen is skipped.',
+          ),
+        ),
+        KitButton(
+          tr(fa, 'ورود', 'Log in'),
+          key: const Key('no-password.submit'),
+          primary: true,
+          onPressed: selected == null
+              ? null
+              : () {
+                  app.signIn(selected);
+                  context.go('/home');
+                },
+        ),
+        KitButton(
+          tr(fa, 'خروج', 'Exit'),
+          key: const Key('no-password.exit'),
+          primary: true,
+          onPressed: () => SystemNavigator.pop(),
+        ),
+      ],
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// on-remove-password -> on-confirm-remove -> on-removed
+// ---------------------------------------------------------------------------
+
+enum _RemoveStep { verify, confirm, done }
 
 /// Remove password protection with current password or recovery key.
 /// Financial data is never deleted by this flow.
@@ -193,8 +294,12 @@ class RemovePasswordPage extends StatefulWidget {
 class _RemovePasswordPageState extends State<RemovePasswordPage> {
   final _username = TextEditingController();
   final _secret = TextEditingController();
-  bool _useRecovery = true;
+  bool _useRecovery = false;
+  bool _ack = false;
   bool _busy = false;
+  String _error = '';
+  String? _selectedUsername;
+  _RemoveStep _step = _RemoveStep.verify;
 
   @override
   void dispose() {
@@ -203,85 +308,285 @@ class _RemovePasswordPageState extends State<RemovePasswordPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  String _accountName(List<DbRow> protectedUsers) {
     final app = context.app;
-    final ok = await confirmDialog(
-      context,
-      actionId: 'confirm-remove',
-      titleFa: 'تأیید حذف محافظت',
-      titleEn: 'Confirm removing protection',
-      bodyFa: 'رمز عبور حذف می‌شود، نه اطلاعات حسابداری.',
-      bodyEn: 'The password is removed, not your accounting data.',
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
+    final current = app.authenticated ? app.currentUser : null;
+    if (current != null) return rs(current, 'username');
+    if (protectedUsers.isNotEmpty) {
+      return _selectedUsername ?? rs(protectedUsers.first, 'username');
+    }
+    return _username.text.trim();
+  }
+
+  void _verify(List<DbRow> protectedUsers) {
+    final fa = context.fa;
+    if (_accountName(protectedUsers).isEmpty) {
+      setState(
+        () =>
+            _error = tr(fa, 'نام کاربری را وارد کنید.', 'Enter the username.'),
+      );
+      return;
+    }
+    if (_secret.text.trim().isEmpty) {
+      setState(
+        () => _error = tr(
+          fa,
+          'بدون تأیید مالکیت امکان حذف رمز وجود ندارد.',
+          'Ownership must be verified to remove the password.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _error = '';
+      _ack = false;
+      _step = _RemoveStep.confirm;
+    });
+  }
+
+  Future<void> _remove(List<DbRow> protectedUsers) async {
+    final app = context.app;
+    final username = _accountName(protectedUsers);
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
     try {
-      await app.repo.removePassword(_username.text, _secret.text, _useRecovery);
+      await app.repo.removePassword(username, _secret.text, _useRecovery);
       _secret.clear();
-      await app.init();
-      if (mounted) {
-        showOk(context, 'رمز عبور حذف شد.', 'Password removed.');
-        context.go(app.authenticated ? '/home' : '/login');
-      }
+      if (mounted) setState(() => _step = _RemoveStep.done);
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted) {
+        setState(() {
+          _error = _errText(context, e);
+          _step = _RemoveStep.verify;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _enter() async {
+    final app = context.app;
+    final router = GoRouter.of(context);
+    final nav = Navigator.of(context);
+    setState(() => _busy = true);
+    try {
+      final signedIn = app.authenticated && app.currentUser != null;
+      if (signedIn) {
+        final id = ri(app.currentUser!, 'id');
+        app.allUsers = await app.repo.users();
+        final fresh = app.allUsers.where((u) => ri(u, 'id') == id).firstOrNull;
+        if (fresh != null) app.signIn(fresh);
+      } else {
+        await app.init();
+      }
+      if (nav.canPop()) nav.pop();
+      router.go('/home');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showError(context, e);
+      }
+    }
+  }
+
+  void _cancel() {
+    if (_busy) return;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      context.go(context.app.authenticated ? '/security' : '/login');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'حذف رمز عبور', 'Remove password'))),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextFieldX(
-            key: const Key('remove-password.username'),
-            controller: _username,
-            labelFa: 'نام کاربری',
-            labelEn: 'Username',
-            textDirection: TextDirection.ltr,
-          ),
-          SegmentedButton<bool>(
-            key: const Key('remove-password.method'),
-            segments: [
-              ButtonSegment(
-                value: true,
-                label: Text(tr(fa, 'کلید اضطراری', 'Recovery key')),
+    final app = context.app;
+    final signedIn = app.authenticated && app.currentUser != null;
+    final protectedUsers = app.allUsers
+        .where((u) => rs(u, 'protection') == 'password')
+        .toList();
+
+    switch (_step) {
+      case _RemoveStep.done:
+        // Reference: pages/on-removed.html
+        return PopScope(
+          canPop: false,
+          child: OnbPage(
+            key: const ValueKey('remove-password.done'),
+            progress: 0.14,
+            title: tr(fa, 'رمز عبور حذف شد', 'Password removed'),
+            subtitle: tr(
+              fa,
+              'محافظت ورود حساب محلی غیرفعال شده است.',
+              'Login protection for the local account is off.',
+            ),
+            children: [
+              KitNotice(
+                tr(
+                  fa,
+                  'می‌توانید بعداً در تنظیمات امنیت رمز جدید تعیین کنید.',
+                  'You can set a new password later in security settings.',
+                ),
               ),
-              ButtonSegment(
-                value: false,
-                label: Text(tr(fa, 'رمز فعلی', 'Current password')),
+              KitButton(
+                tr(fa, 'ورود به هلیوم', 'Enter Helium'),
+                key: const Key('removed.enter'),
+                primary: true,
+                busy: _busy,
+                onPressed: _enter,
               ),
             ],
-            selected: {_useRecovery},
-            onSelectionChanged: (s) => setState(() {
-              _useRecovery = s.first;
-              _secret.clear();
-            }),
           ),
-          const SizedBox(height: 16),
-          PasswordField(
-            key: const Key('remove-password.secret'),
-            controller: _secret,
-            labelFa: _useRecovery ? 'کلید اضطراری' : 'رمز فعلی',
-            labelEn: _useRecovery ? 'Recovery key' : 'Current password',
-            actionId: 'remove-password.secret',
+        );
+      case _RemoveStep.confirm:
+        // Reference: pages/on-confirm-remove.html
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !_busy) {
+              setState(() => _step = _RemoveStep.verify);
+            }
+          },
+          child: OnbPage(
+            key: const ValueKey('remove-password.confirm'),
+            progress: 0.14,
+            title: tr(fa, 'تأیید حذف محافظت', 'Confirm removing protection'),
+            subtitle: tr(
+              fa,
+              'بعد از حذف رمز، دسترسی به حساب محلی بدون رمز خواهد بود.',
+              'After removal, the local account opens without a password.',
+            ),
+            children: [
+              OnbCheckField(
+                label: tr(
+                  fa,
+                  'از پیامد حذف رمز آگاه هستم',
+                  'I understand the consequences of removing the password',
+                ),
+                value: _ack,
+                toggleKey: const Key('confirm-remove.ack'),
+                onChanged: (v) => setState(() => _ack = v),
+              ),
+              KitNotice(
+                tr(
+                  fa,
+                  'فاکتورها، اشخاص، انبار و اسناد مالی بدون تغییر می‌مانند.',
+                  'Invoices, contacts, inventory and financial records stay unchanged.',
+                ),
+              ),
+              onbError(_error),
+              KitButton(
+                tr(fa, 'حذف قطعی رمز', 'Remove password'),
+                key: const Key('remove-password.submit'),
+                primary: true,
+                busy: _busy,
+                onPressed: _ack ? () => _remove(protectedUsers) : null,
+              ),
+              KitButton(
+                tr(fa, 'انصراف', 'Cancel'),
+                key: const Key('confirm-remove.cancel'),
+                onPressed: _busy ? null : _cancel,
+              ),
+            ],
           ),
-          FilledButton(
-            key: const Key('remove-password.submit'),
-            onPressed: _busy ? null : _submit,
-            child: Text(tr(fa, 'حذف رمز عبور', 'Remove password')),
+        );
+      case _RemoveStep.verify:
+        // Reference: pages/on-remove-password.html
+        return OnbPage(
+          key: const ValueKey('remove-password.verify'),
+          progress: 0.14,
+          title: tr(fa, 'حذف رمز عبور', 'Remove password'),
+          subtitle: tr(
+            fa,
+            'این عملیات محافظت ورود را حذف می‌کند، نه اطلاعات حسابداری.',
+            'This removes login protection, not your accounting data.',
           ),
-        ],
-      ),
-    );
+          children: [
+            if (signedIn)
+              KitField(
+                key: const Key('remove-password.account'),
+                label: tr(fa, 'حساب محلی', 'Local account'),
+                initialValue: rs(app.currentUser!, 'username'),
+                readOnly: true,
+                ltr: true,
+              )
+            else if (protectedUsers.isNotEmpty)
+              KitSelect<String>(
+                key: const Key('remove-password.account'),
+                label: tr(fa, 'حساب محلی', 'Local account'),
+                value: _accountName(protectedUsers),
+                items: [
+                  for (final u in protectedUsers)
+                    (rs(u, 'username'), rs(u, 'username')),
+                ],
+                onChanged: (v) => setState(() => _selectedUsername = v),
+              )
+            else
+              KitField(
+                key: const Key('remove-password.username'),
+                label: tr(fa, 'نام کاربری', 'Username'),
+                hint: tr(fa, 'نام کاربری', 'Username'),
+                controller: _username,
+                ltr: true,
+              ),
+            KitSelect<bool>(
+              key: const Key('remove-password.method'),
+              label: tr(fa, 'روش تأیید مالکیت', 'Ownership verification'),
+              value: _useRecovery,
+              items: [
+                (false, tr(fa, 'رمز فعلی', 'Current password')),
+                (true, tr(fa, 'کلید اضطراری آفلاین', 'Offline recovery key')),
+              ],
+              onChanged: (v) => setState(() {
+                _useRecovery = v ?? false;
+                _secret.clear();
+              }),
+            ),
+            OnbPasswordField(
+              key: const Key('remove-password.secret'),
+              label: tr(
+                fa,
+                'رمز فعلی یا کلید اضطراری',
+                'Current password or recovery key',
+              ),
+              controller: _secret,
+              actionId: 'remove-password.secret',
+            ),
+            KitNotice(
+              tr(
+                fa,
+                'بدون تأیید مالکیت امکان حذف رمز وجود ندارد.',
+                'The password cannot be removed without verifying ownership.',
+              ),
+            ),
+            onbError(_error),
+            KitButton(
+              tr(fa, 'تأیید مالکیت', 'Verify ownership'),
+              key: const Key('remove-password.verify'),
+              primary: true,
+              onPressed: _busy ? null : () => _verify(protectedUsers),
+            ),
+            KitButton(
+              tr(fa, 'انصراف', 'Cancel'),
+              key: const Key('remove-password.cancel'),
+              onPressed: _busy ? null : _cancel,
+            ),
+          ],
+        );
+    }
   }
 }
+
+// ---------------------------------------------------------------------------
+// on-security / on-set-password / on-change-password / new recovery key
+// ---------------------------------------------------------------------------
+
+enum _SecView { menu, set, change, regen, key }
 
 /// Security settings for the signed-in user: set/change/remove password.
 class SecurityPage extends StatefulWidget {
@@ -296,6 +601,10 @@ class _SecurityPageState extends State<SecurityPage> {
   final _next = TextEditingController();
   final _next2 = TextEditingController();
   bool _busy = false;
+  bool _ack = false;
+  String _error = '';
+  String _key = '';
+  _SecView _view = _SecView.menu;
 
   @override
   void dispose() {
@@ -305,85 +614,264 @@ class _SecurityPageState extends State<SecurityPage> {
     super.dispose();
   }
 
-  Future<void> _showRecoveryKey(String key) async {
-    final fa = context.fa;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr(fa, 'کلید اضطراری جدید', 'New recovery key')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tr(
-                fa,
-                'این کلید فقط یک بار نشان داده می‌شود.',
-                'This key is shown only once.',
-              ),
-            ),
-            const SizedBox(height: 12),
-            SelectableText(
-              key,
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            key: const Key('security.recovery.copy'),
-            onPressed: () => Clipboard.setData(ClipboardData(text: key)),
-            child: Text(tr(fa, 'کپی', 'Copy')),
-          ),
-          FilledButton(
-            key: const Key('security.recovery.ack'),
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr(fa, 'ذخیره کردم', 'I saved it')),
-          ),
-        ],
-      ),
-    );
+  void _go(_SecView v) {
+    _current.clear();
+    _next.clear();
+    _next2.clear();
+    setState(() {
+      _error = '';
+      _ack = false;
+      _view = v;
+    });
   }
 
-  Future<void> _submit(bool isProtected) async {
+  Future<void> _submit() async {
     final app = context.app;
+    final fa = context.fa;
     final user = app.currentUser;
     if (user == null) return;
-    if (_next.text != _next2.text) {
-      showError(
-        context,
-        tr(context.fa, 'رمزها یکسان نیستند.', 'Passwords do not match.'),
+    final regen = _view == _SecView.regen;
+    if (!regen && _next.text != _next2.text) {
+      setState(
+        () => _error = tr(fa, 'رمزها یکسان نیستند.', 'Passwords do not match.'),
       );
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
     try {
-      final key = isProtected
-          ? await app.repo.changePassword(
-              ri(user, 'id'),
-              _current.text,
-              _next.text,
-            )
-          : await app.repo.setPassword(ri(user, 'id'), _next.text);
+      final id = ri(user, 'id');
+      final key = switch (_view) {
+        _SecView.set => await app.repo.setPassword(id, _next.text),
+        _SecView.regen => await app.repo.changePassword(
+          id,
+          _current.text,
+          _current.text,
+        ),
+        _ => await app.repo.changePassword(id, _current.text, _next.text),
+      };
       _current.clear();
       _next.clear();
       _next2.clear();
-      await app.init();
-      // init() routes protected workspaces to login; restore session
-      // for the user who just proved ownership in this session.
-      final fresh = app.allUsers
-          .where((u) => ri(u, 'id') == ri(user, 'id'))
-          .firstOrNull;
+      // Refresh the session for the user who just proved ownership.
+      app.allUsers = await app.repo.users();
+      final fresh = app.allUsers.where((u) => ri(u, 'id') == id).firstOrNull;
       if (fresh != null) app.signIn(fresh);
-      if (mounted) await _showRecoveryKey(key);
+      if (mounted) {
+        setState(() {
+          _key = key;
+          _ack = false;
+          _view = _SecView.key;
+        });
+      }
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted) setState(() => _error = _errText(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openRemove() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const RemovePasswordPage()));
+    if (mounted) setState(() {});
+  }
+
+  void _lock() {
+    final app = context.app;
+    app.signOut();
+    context.go('/login');
+  }
+
+  Widget _subView(BuildContext context) {
+    final fa = context.fa;
+    switch (_view) {
+      case _SecView.key:
+        // Reference: pages/on-recovery-key.html
+        return OnbPage(
+          key: const ValueKey('security.key'),
+          progress: 0.7,
+          title: tr(fa, 'کلید اضطراری آفلاین', 'Offline recovery key'),
+          subtitle: tr(
+            fa,
+            'کلید را در مکانی امن خارج از دستگاه نگه دارید.',
+            'Keep the key somewhere safe, off this device.',
+          ),
+          children: [
+            OnbKeyField(
+              label: tr(fa, 'کلید اضطراری', 'Recovery key'),
+              value: _key,
+              fieldKey: const Key('security.recovery.key'),
+            ),
+            OnbCheckField(
+              label: tr(
+                fa,
+                'کلید را در جای امن ذخیره کرده‌ام',
+                'I have saved the key somewhere safe',
+              ),
+              value: _ack,
+              toggleKey: const Key('security.recovery.saved'),
+              onChanged: (v) => setState(() => _ack = v),
+            ),
+            KitNotice(
+              tr(
+                fa,
+                'کلید واقعی فقط یک بار نمایش داده می‌شود.',
+                'The real key is shown only once.',
+              ),
+            ),
+            KitButton(
+              tr(fa, 'کپی کلید', 'Copy key'),
+              key: const Key('security.recovery.copy'),
+              primary: true,
+              onPressed: () => copyRecoveryKey(context, _key),
+            ),
+            KitButton(
+              tr(fa, 'ذخیره کلید', 'Save key'),
+              key: const Key('security.recovery.save'),
+              primary: true,
+              onPressed: () => saveRecoveryKey(context, _key),
+            ),
+            KitButton(
+              tr(fa, 'ادامه', 'Continue'),
+              key: const Key('security.recovery.ack'),
+              onPressed: _ack
+                  ? () {
+                      _key = '';
+                      _go(_SecView.menu);
+                    }
+                  : null,
+            ),
+          ],
+        );
+      case _SecView.set:
+        // Reference: pages/on-set-password.html
+        return OnbPage(
+          key: const ValueKey('security.set'),
+          progress: 0.14,
+          title: tr(fa, 'تعریف رمز جدید', 'Set a new password'),
+          subtitle: tr(
+            fa,
+            'برای محافظت از حساب محلی رمز تعیین کنید.',
+            'Set a password to protect the local account.',
+          ),
+          children: [
+            OnbPasswordField(
+              key: const Key('set-password.next'),
+              label: tr(fa, 'رمز جدید', 'New password'),
+              controller: _next,
+              actionId: 'set-password.next',
+            ),
+            OnbPasswordField(
+              key: const Key('set-password.confirm'),
+              label: tr(fa, 'تکرار رمز جدید', 'Repeat new password'),
+              controller: _next2,
+              actionId: 'set-password.confirm',
+            ),
+            onbError(_error),
+            KitButton(
+              tr(fa, 'ذخیره رمز', 'Save password'),
+              key: const Key('security.set-password'),
+              primary: true,
+              busy: _busy,
+              onPressed: _submit,
+            ),
+            KitButton(
+              tr(fa, 'انصراف', 'Cancel'),
+              key: const Key('set-password.cancel'),
+              onPressed: _busy ? null : () => _go(_SecView.menu),
+            ),
+          ],
+        );
+      case _SecView.change:
+        // Reference: pages/on-change-password.html
+        return OnbPage(
+          key: const ValueKey('security.change'),
+          progress: 0.14,
+          title: tr(fa, 'تغییر رمز عبور', 'Change password'),
+          subtitle: tr(
+            fa,
+            'رمز فعلی را تأیید و رمز جدید را وارد کنید.',
+            'Confirm the current password and enter a new one.',
+          ),
+          children: [
+            OnbPasswordField(
+              key: const Key('change-password.current'),
+              label: tr(fa, 'رمز فعلی', 'Current password'),
+              controller: _current,
+              actionId: 'change-password.current',
+            ),
+            OnbPasswordField(
+              key: const Key('change-password.next'),
+              label: tr(fa, 'رمز جدید', 'New password'),
+              controller: _next,
+              actionId: 'change-password.next',
+            ),
+            OnbPasswordField(
+              key: const Key('change-password.confirm'),
+              label: tr(fa, 'تکرار رمز جدید', 'Repeat new password'),
+              controller: _next2,
+              actionId: 'change-password.confirm',
+            ),
+            onbError(_error),
+            KitButton(
+              tr(fa, 'تغییر رمز', 'Change password'),
+              key: const Key('change-password.submit'),
+              primary: true,
+              busy: _busy,
+              onPressed: _submit,
+            ),
+            KitButton(
+              tr(fa, 'انصراف', 'Cancel'),
+              key: const Key('change-password.cancel'),
+              onPressed: _busy ? null : () => _go(_SecView.menu),
+            ),
+          ],
+        );
+      case _SecView.regen:
+        return OnbPage(
+          key: const ValueKey('security.regen'),
+          progress: 0.14,
+          title: tr(fa, 'تولید کلید اضطراری جدید', 'New recovery key'),
+          subtitle: tr(
+            fa,
+            'برای تولید کلید جدید، رمز فعلی را تأیید کنید.',
+            'Confirm the current password to generate a new key.',
+          ),
+          children: [
+            OnbPasswordField(
+              key: const Key('regen-key.current'),
+              label: tr(fa, 'رمز فعلی', 'Current password'),
+              controller: _current,
+              actionId: 'regen-key.current',
+            ),
+            KitNotice(
+              tr(
+                fa,
+                'کلید اضطراری قبلی پس از تولید کلید جدید باطل می‌شود.',
+                'The previous recovery key stops working once a new one is generated.',
+              ),
+            ),
+            onbError(_error),
+            KitButton(
+              tr(fa, 'تولید کلید اضطراری جدید', 'Generate new recovery key'),
+              key: const Key('regen-key.submit'),
+              primary: true,
+              busy: _busy,
+              onPressed: _submit,
+            ),
+            KitButton(
+              tr(fa, 'انصراف', 'Cancel'),
+              key: const Key('regen-key.cancel'),
+              onPressed: _busy ? null : () => _go(_SecView.menu),
+            ),
+          ],
+        );
+      case _SecView.menu:
+        return const SizedBox.shrink();
     }
   }
 
@@ -393,76 +881,83 @@ class _SecurityPageState extends State<SecurityPage> {
     final app = context.app;
     final user = app.currentUser;
     final isProtected = user != null && rs(user, 'protection') == 'password';
-    return Scaffold(
-      appBar: AppBar(title: Text(tr(fa, 'امنیت و ورود', 'Security & login'))),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Card(
-            child: ListTile(
-              leading: KitIcon(isProtected ? 'lock' : 'shield'),
-              title: Text(
-                isProtected
-                    ? tr(
-                        fa,
-                        'حساب با رمز عبور محافظت می‌شود',
-                        'Account is password-protected',
-                      )
-                    : tr(fa, 'حساب بدون رمز است', 'Account has no password'),
-              ),
-              subtitle: Text(
-                tr(
-                  fa,
-                  'قفل برنامه رمزنگاری پایگاه داده نیست؛ داده‌ها در '
-                      'فضای خصوصی برنامه روی دستگاه نگهداری می‌شوند.',
-                  'App lock is not database encryption; data stays in '
-                      'the app-private storage on this device.',
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (isProtected)
-            PasswordField(
-              key: const Key('change-password.current'),
-              controller: _current,
-              labelFa: 'رمز فعلی',
-              labelEn: 'Current password',
-              actionId: 'change-password.current',
-            ),
-          PasswordField(
-            key: const Key('set-password.next'),
-            controller: _next,
-            labelFa: 'رمز جدید (۱۲ تا ۱۲۸ نویسه)',
-            labelEn: 'New password (12–128 characters)',
-            actionId: 'set-password.next',
-          ),
-          PasswordField(
-            key: const Key('set-password.confirm'),
-            controller: _next2,
-            labelFa: 'تکرار رمز جدید',
-            labelEn: 'Repeat new password',
-            actionId: 'set-password.confirm',
-          ),
-          FilledButton(
-            key: const Key('security.set-password'),
-            onPressed: _busy ? null : () => _submit(isProtected),
-            child: Text(
-              isProtected
-                  ? tr(fa, 'تغییر رمز عبور', 'Change password')
-                  : tr(fa, 'تعریف رمز عبور', 'Set password'),
-            ),
-          ),
-          if (isProtected) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(
-              key: const Key('security.remove-password'),
-              onPressed: () => context.push('/remove-password'),
-              child: Text(tr(fa, 'حذف رمز عبور', 'Remove password')),
-            ),
-          ],
-        ],
+
+    if (_view != _SecView.menu) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop || _busy) return;
+          if (_view == _SecView.key && !_ack) return;
+          _go(_SecView.menu);
+        },
+        child: _subView(context),
+      );
+    }
+
+    // Reference: pages/on-security.html
+    return OnbPage(
+      key: const ValueKey('security.menu'),
+      progress: 0.14,
+      title: tr(fa, 'امنیت و ورود', 'Security & login'),
+      subtitle: tr(
+        fa,
+        'مدیریت محافظت حساب محلی.',
+        'Manage local account protection.',
       ),
+      children: [
+        KitNotice(
+          isProtected
+              ? tr(
+                  fa,
+                  'حساب با رمز عبور محافظت می‌شود. قفل برنامه رمزنگاری پایگاه داده نیست.',
+                  'The account is password-protected. App lock is not database encryption.',
+                )
+              : tr(
+                  fa,
+                  'حساب بدون رمز است. قفل برنامه رمزنگاری پایگاه داده نیست.',
+                  'The account has no password. App lock is not database encryption.',
+                ),
+        ),
+        KitButton(
+          tr(fa, 'تعریف رمز جدید', 'Set a new password'),
+          key: const Key('security.open-set'),
+          primary: true,
+          onPressed: user != null && !isProtected
+              ? () => _go(_SecView.set)
+              : null,
+        ),
+        KitButton(
+          tr(fa, 'تغییر رمز', 'Change password'),
+          key: const Key('security.open-change'),
+          onPressed: isProtected ? () => _go(_SecView.change) : null,
+        ),
+        KitButton(
+          tr(fa, 'حذف رمز', 'Remove password'),
+          key: const Key('security.remove-password'),
+          onPressed: isProtected ? _openRemove : null,
+        ),
+        KitButton(
+          tr(fa, 'تولید کلید اضطراری جدید', 'Generate new recovery key'),
+          key: const Key('security.new-key'),
+          onPressed: isProtected ? () => _go(_SecView.regen) : null,
+        ),
+        KitButton(
+          tr(fa, 'قفل برنامه', 'Lock app'),
+          key: const Key('security.lock'),
+          onPressed: user != null ? _lock : null,
+        ),
+        KitButton(
+          tr(fa, 'بازگشت', 'Back'),
+          key: const Key('security.back'),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/home');
+            }
+          },
+        ),
+      ],
     );
   }
 }

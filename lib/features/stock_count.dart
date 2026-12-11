@@ -5,7 +5,9 @@ import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/db.dart';
 import '../widgets/common.dart';
-import '../widgets/kit_assets.dart';
+import '../widgets/kit_ui.dart';
+import 'documents.dart' show DocumentsNavBar;
+import 'reports.dart' show StockProductPair, showProductPicker;
 import 'scanner.dart';
 
 /// Physical stock count (انبارگردانی): choose a warehouse, enter the
@@ -23,6 +25,8 @@ class _StockCountPageState extends State<StockCountPage> {
   List<DbRow> _warehouses = const [];
   List<DbRow> _sheet = const [];
   int? _warehouseId;
+  int? _productId;
+  final _qty = TextEditingController();
   bool _loading = true;
   bool _busy = false;
   String _search = '';
@@ -41,6 +45,7 @@ class _StockCountPageState extends State<StockCountPage> {
       c.dispose();
     }
     _date.dispose();
+    _qty.dispose();
     super.dispose();
   }
 
@@ -58,11 +63,16 @@ class _StockCountPageState extends State<StockCountPage> {
     final id = _warehouseId;
     if (id == null) return;
     final rows = await context.app.repo.countSheet(id);
-    for (final c in _counted.values) {
-      c.dispose();
-    }
+    // Old controllers may still be attached to fields in this frame:
+    // dispose them only after the rebuild that drops those fields.
+    final old = _counted.values.toList();
     _counted.clear();
     if (mounted) setState(() => _sheet = rows);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in old) {
+        c.dispose();
+      }
+    });
   }
 
   Map<int, int> _entered() {
@@ -76,23 +86,44 @@ class _StockCountPageState extends State<StockCountPage> {
     return out;
   }
 
+  /// Selects [id] as the product being counted and mirrors its counted
+  /// quantity into the «تعداد واقعی» field.
+  void _select(int? id) {
+    if (id == null) return;
+    final c = _counted.putIfAbsent(id, TextEditingController.new);
+    setState(() {
+      _productId = id;
+      _qty.text = c.text;
+    });
+  }
+
   Future<void> _scan() async {
     final fa = context.fa;
     final code = await scanCode(context);
     if (code == null || !mounted) return;
-    final match = _sheet.where((r) => rs(r, 'barcode') == code).toList();
+    final c0 = code.trim();
+    var match = _sheet.where((r) => rs(r, 'barcode') == c0).toList();
+    if (match.isEmpty) {
+      match = _sheet
+          .where((r) => rs(r, 'sku').isNotEmpty && rs(r, 'sku') == c0)
+          .toList();
+    }
     if (match.isEmpty) {
       showError(
         context,
-        tr(fa, 'کالایی با این کد در این انبار تعریف نشده است.',
-            'No product with this code.'),
+        tr(
+          fa,
+          'کالایی با این کد در این انبار تعریف نشده است.',
+          'No product with this code.',
+        ),
       );
       return;
     }
     final id = ri(match.first, 'id');
     final c = _counted.putIfAbsent(id, TextEditingController.new);
     final current = parseQty(c.text) ?? 0;
-    final ok = c.text.trim().isEmpty ||
+    final ok =
+        c.text.trim().isEmpty ||
         await confirmDialog(
           context,
           actionId: 'stock-count.scan-increment',
@@ -102,10 +133,8 @@ class _StockCountPageState extends State<StockCountPage> {
           bodyEn: '${rs(match.first, 'name')} was already counted.',
         );
     if (!ok || !mounted) return;
-    setState(() {
-      c.text = formatQty(current + 1000, fa: false).replaceAll(',', '');
-      _search = rs(match.first, 'name');
-    });
+    c.text = formatQty(current + 1000, fa: false).replaceAll(',', '');
+    _select(id);
   }
 
   Future<void> _post() async {
@@ -113,7 +142,10 @@ class _StockCountPageState extends State<StockCountPage> {
     final app = context.app;
     final entered = _entered();
     if (entered.isEmpty) {
-      showError(context, tr(fa, 'هیچ مقداری شمارش نشده است.', 'Nothing counted yet.'));
+      showError(
+        context,
+        tr(fa, 'هیچ مقداری شمارش نشده است.', 'Nothing counted yet.'),
+      );
       return;
     }
     if (!isValidIsoDate(_date.text.trim())) {
@@ -132,7 +164,8 @@ class _StockCountPageState extends State<StockCountPage> {
       titleEn: 'Post stock count?',
       bodyFa:
           'برای ${toFaDigits('$diffs')} کالا سند اضافی/کسری انبار ثبت می‌شود.',
-      bodyEn: 'Surplus/shortage adjustments will be posted for $diffs products.',
+      bodyEn:
+          'Surplus/shortage adjustments will be posted for $diffs products.',
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
@@ -168,158 +201,167 @@ class _StockCountPageState extends State<StockCountPage> {
           rs(r, 'barcode').contains(_search.trim());
     }).toList();
     final entered = _entered();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(fa, 'انبارگردانی', 'Stock count')),
-        actions: [
-          IconButton(
-            key: const Key('stock-count.scan'),
-            tooltip: tr(fa, 'اسکن بارکد', 'Scan barcode'),
-            icon: const KitIcon('scan'),
-            onPressed: _sheet.isEmpty ? null : _scan,
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
+    String n(int v) => fa ? toFaDigits('$v') : '$v';
+    return KitPage(
+      title: tr(fa, 'انبارگردانی', 'Stock count'),
+      bottomNav: const DocumentsNavBar(),
+      children: _loading
+          ? const [
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ]
           : _warehouses.isEmpty
-          ? EmptyState(
-              faText: 'ابتدا یک انبار تعریف کنید.',
-              enText: 'Create a warehouse first.',
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: RowPicker(
-                          key: const Key('stock-count.warehouse'),
-                          labelFa: 'انبار',
-                          labelEn: 'Warehouse',
-                          rows: _warehouses,
-                          value: _warehouseId,
-                          onChanged: (v) {
-                            setState(() => _warehouseId = v);
-                            _loadSheet();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFieldX(
-                          key: const Key('stock-count.date'),
-                          controller: _date,
-                          labelFa: 'تاریخ (YYYY-MM-DD)',
-                          labelEn: 'Date (YYYY-MM-DD)',
-                          textDirection: TextDirection.ltr,
-                        ),
-                      ),
+          ? [
+              EmptyState(
+                faText: 'ابتدا یک انبار تعریف کنید.',
+                enText: 'Create a warehouse first.',
+              ),
+            ]
+          : [
+              KitSection(
+                title: tr(fa, 'اطلاعات گردش', 'Movement details'),
+                children: [
+                  KitSelect<int>(
+                    fieldKey: const Key('stock-count.warehouse'),
+                    label: tr(fa, 'انبار', 'Warehouse'),
+                    value: _warehouseId,
+                    items: [
+                      for (final w in _warehouses) (ri(w, 'id'), rs(w, 'name')),
                     ],
+                    onChanged: (v) {
+                      if (v == null || v == _warehouseId) return;
+                      setState(() {
+                        _warehouseId = v;
+                        _productId = null;
+                        _qty.clear();
+                      });
+                      _loadSheet();
+                    },
                   ),
+                  KitField(
+                    label: tr(fa, 'تاریخ', 'Date'),
+                    hint: 'YYYY-MM-DD',
+                    controller: _date,
+                    ltr: true,
+                    fieldKey: const Key('stock-count.date'),
+                  ),
+                  KitSelect<int>(
+                    key: ValueKey(
+                      'stock-count.product.$_warehouseId.$_productId',
+                    ),
+                    fieldKey: const Key('stock-count.product'),
+                    label: tr(fa, 'کالا', 'Product'),
+                    value: _productId,
+                    items: [
+                      for (final r in _sheet) (ri(r, 'id'), rs(r, 'name')),
+                    ],
+                    onChanged: _select,
+                  ),
+                  KitField(
+                    label: tr(fa, 'تعداد واقعی', 'Counted quantity'),
+                    hint: tr(fa, 'تعداد واقعی', 'Counted quantity'),
+                    controller: _qty,
+                    readOnly: _productId == null,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    ltr: true,
+                    fieldKey: const Key('stock-count.counted'),
+                    onChanged: (v) {
+                      final id = _productId;
+                      if (id == null) return;
+                      _counted.putIfAbsent(id, TextEditingController.new).text =
+                          v;
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+              StockProductPair(
+                keyPrefix: 'stock-count',
+                onScan: _sheet.isEmpty ? null : _scan,
+                onSearch: _sheet.isEmpty
+                    ? null
+                    : () async =>
+                          _select(await showProductPicker(context, _sheet)),
+              ),
+              KitSearch(
+                fieldKey: const Key('stock-count.search'),
+                hint: tr(fa, 'جست‌وجو در فهرست', 'Search the list'),
+                onChanged: (v) => setState(() => _search = v),
+              ),
+              if (rows.isEmpty)
+                EmptyState(
+                  faText: 'کالایی برای شمارش نیست.',
+                  enText: 'No products to count.',
                 ),
-                SearchField(
-                  actionId: 'stock-count.search',
-                  onChanged: (v) => setState(() => _search = v),
-                ),
-                Expanded(
-                  child: rows.isEmpty
-                      ? EmptyState(
-                          faText: 'کالایی برای شمارش نیست.',
-                          enText: 'No products to count.',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: rows.length,
-                          itemBuilder: (context, i) {
-                            final r = rows[i];
-                            final id = ri(r, 'id');
-                            final c = _counted.putIfAbsent(
-                              id,
-                              TextEditingController.new,
-                            );
-                            final system = ri(r, 'qty_milli');
-                            final v = entered[id];
-                            final diff = v == null ? null : v - system;
-                            return Card(
-                              key: Key('stock-count.row.$id'),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            rs(r, 'name'),
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.titleMedium,
-                                          ),
-                                          Text(
-                                            '${tr(fa, 'موجودی سیستم', 'System')}: ${formatQty(system, fa: fa)} ${rs(r, 'unit')}',
-                                          ),
-                                          if (diff != null && diff != 0)
-                                            Text(
-                                              '${diff > 0 ? tr(fa, 'اضافی', 'Surplus') : tr(fa, 'کسری', 'Shortage')}: ${formatQty(diff.abs(), fa: fa)}',
-                                              style: TextStyle(
-                                                color: diff > 0
-                                                    ? Theme.of(
-                                                        context,
-                                                      ).colorScheme.primary
-                                                    : Theme.of(
-                                                        context,
-                                                      ).colorScheme.error,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 110,
-                                      child: TextField(
-                                        key: Key('stock-count.qty.$id'),
-                                        controller: c,
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                        textDirection: TextDirection.ltr,
-                                        decoration: InputDecoration(
-                                          labelText: tr(fa, 'شمارش', 'Counted'),
-                                        ),
-                                        onChanged: (_) => setState(() {}),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        key: const Key('stock-count.post'),
-                        onPressed: _busy ? null : _post,
-                        child: Text(
-                          '${tr(fa, 'ثبت انبارگردانی', 'Post count')} (${fa ? toFaDigits('${entered.length}') : entered.length})',
+              for (final r in rows)
+                () {
+                  final id = ri(r, 'id');
+                  final c = _counted.putIfAbsent(id, TextEditingController.new);
+                  final system = ri(r, 'qty_milli');
+                  final v = entered[id];
+                  final diff = v == null ? null : v - system;
+                  final diffText = diff == null
+                      ? '—'
+                      : diff == 0
+                      ? tr(fa, 'بدون اختلاف', 'No difference')
+                      : '${diff > 0 ? tr(fa, 'اضافی', 'Surplus') : tr(fa, 'کسری', 'Shortage')} ${formatQty(diff.abs(), fa: fa)}';
+                  return KitSection(
+                    key: Key('stock-count.row.$id'),
+                    children: [
+                      KitRecord(
+                        title: rs(r, 'name'),
+                        subtitle:
+                            '${tr(fa, 'موجودی سیستم', 'System')} · ${formatQty(system, fa: fa)} ${rs(r, 'unit')}',
+                        status: diff == null || diff == 0 ? null : diffText,
+                        statusColor: diff != null && diff < 0
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                        showChevron: false,
+                        onTap: () => _select(id),
+                        trailing: SizedBox(
+                          width: 96,
+                          child: TextField(
+                            key: Key('stock-count.qty.$id'),
+                            controller: c,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.center,
+                            decoration: kitInputDecoration(
+                              context,
+                              hint: tr(fa, 'شمارش', 'Count'),
+                            ),
+                            onChanged: (t) => setState(() {
+                              if (_productId == id) _qty.text = t;
+                            }),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                      KitKV(
+                        tr(fa, 'موجودی سیستم', 'System quantity'),
+                        '${formatQty(system, fa: fa)} ${rs(r, 'unit')}',
+                      ),
+                      KitKV(
+                        tr(fa, 'تعداد واقعی', 'Counted'),
+                        v == null ? '—' : formatQty(v, fa: fa),
+                      ),
+                      KitKV(tr(fa, 'اختلاف', 'Difference'), diffText),
+                    ],
+                  );
+                }(),
+              KitButton(
+                '${tr(fa, 'ثبت قطعی', 'Post')} (${n(entered.length)})',
+                key: const Key('stock-count.post'),
+                primary: true,
+                busy: _busy,
+                onPressed: _busy ? null : _post,
+              ),
+            ],
     );
   }
 }
