@@ -1,15 +1,245 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../widgets/kit_assets.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
-import '../app/theme.dart';
 import '../core/format.dart';
 import '../core/security.dart';
 import '../core/strings.dart';
+import '../data/db.dart';
 import '../data/repository.dart';
 import '../widgets/common.dart';
-import 'settings.dart' show restoreBackupFlow;
+import '../widgets/kit_assets.dart';
+import '../widgets/kit_ui.dart';
+
+// ---------------------------------------------------------------------------
+// Shared onboarding/auth building blocks (pages/on-*.html).
+// Every on-* page is: .brand · .progress · h2.big · p · body · buttons,
+// with no header.
+// ---------------------------------------------------------------------------
+
+/// The on-* page frame: brand block, progress bar, big title, paragraph,
+/// then [children].
+class OnbPage extends StatelessWidget {
+  const OnbPage({
+    super.key,
+    required this.progress,
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
+  final double progress;
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => KitPage(
+    children: [
+      const KitBrand(),
+      KitProgress(progress),
+      KitBigTitle(title),
+      KitParagraph(subtitle),
+      ...children,
+    ],
+  );
+}
+
+BoxDecoration _inputBox(BuildContext context) {
+  final dark = Kit.dark(context);
+  return BoxDecoration(
+    color: dark ? Kit.dInput : Kit.inputFill,
+    borderRadius: BorderRadius.circular(15),
+    border: Border.all(color: dark ? Kit.dInputBorder : Kit.border),
+  );
+}
+
+/// `label` + input-styled box holding a checkbox (or switch): the kit
+/// draws acknowledgement controls as labelled input rows.
+class OnbCheckField extends StatelessWidget {
+  const OnbCheckField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.toggleKey,
+    this.isSwitch = false,
+  });
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Key? toggleKey;
+  final bool isSwitch;
+
+  @override
+  Widget build(BuildContext context) => KitLabel(
+    label,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: toggleKey,
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => onChanged(!value),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
+          decoration: _inputBox(context),
+          child: Row(
+            children: [
+              if (isSwitch)
+                Switch(value: value, onChanged: onChanged)
+              else
+                Checkbox(
+                  value: value,
+                  activeColor: Kit.green,
+                  onChanged: (v) => onChanged(v ?? false),
+                ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 14, color: Kit.mutedOf(context)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// `label` + password `input` with a show/hide control.
+class OnbPasswordField extends StatefulWidget {
+  const OnbPasswordField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.actionId,
+  });
+  final String label;
+  final TextEditingController controller;
+  final String actionId;
+
+  @override
+  State<OnbPasswordField> createState() => _OnbPasswordFieldState();
+}
+
+class _OnbPasswordFieldState extends State<OnbPasswordField> {
+  bool _visible = false;
+
+  @override
+  Widget build(BuildContext context) => KitField(
+    label: widget.label,
+    controller: widget.controller,
+    obscure: !_visible,
+    ltr: true,
+    suffix: IconButton(
+      key: Key('${widget.actionId}.visibility'),
+      icon: KitIcon(
+        'eye',
+        size: 20,
+        color: _visible ? Kit.green : Kit.mutedOf(context),
+      ),
+      onPressed: () => setState(() => _visible = !_visible),
+    ),
+  );
+}
+
+/// `label` + read-only input-styled box with key/value summary rows.
+class OnbSummaryField extends StatelessWidget {
+  const OnbSummaryField({super.key, required this.label, required this.rows});
+  final String label;
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => KitLabel(
+    label,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: _inputBox(context),
+      child: Column(
+        children: [for (final (k, v) in rows) KitKV(k, v.isEmpty ? '—' : v)],
+      ),
+    ),
+  );
+}
+
+/// `label` + read-only recovery key input (LTR, selectable).
+class OnbKeyField extends StatelessWidget {
+  const OnbKeyField({
+    super.key,
+    required this.label,
+    required this.value,
+    this.fieldKey,
+  });
+  final String label;
+  final String value;
+  final Key? fieldKey;
+
+  @override
+  Widget build(BuildContext context) => KitLabel(
+    label,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: _inputBox(context),
+      child: SelectableText(
+        value,
+        key: fieldKey,
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.1,
+          color: Kit.textOf(context),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Error line in the kit's warning notice style.
+Widget onbError(String text) =>
+    text.isEmpty ? const SizedBox.shrink() : KitNotice(text, warning: true);
+
+/// Copies a recovery key to the clipboard.
+Future<void> copyRecoveryKey(BuildContext context, String key) async {
+  await Clipboard.setData(ClipboardData(text: key));
+  if (context.mounted) {
+    showOk(
+      context,
+      'کلید کپی شد؛ مراقب حافظه موقت باشید.',
+      'Key copied; mind the clipboard.',
+    );
+  }
+}
+
+/// Hands the recovery key to the system share sheet so the user can save
+/// it outside the device (notes, files, print).
+Future<void> saveRecoveryKey(BuildContext context, String key) async {
+  final fa = context.fa;
+  try {
+    await SharePlus.instance.share(
+      ShareParams(
+        text: key,
+        subject: tr(fa, 'کلید اضطراری هلیوم', 'Helium recovery key'),
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// on-welcome
+// ---------------------------------------------------------------------------
 
 /// First-run setup wizard. Staged in memory only; the workspace is
 /// created atomically on the review step. Fresh install contains no
@@ -21,62 +251,50 @@ class WelcomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.fa;
     // Reference: pages/on-welcome.html + screens/on-welcome.png
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            const BrandHeader(),
-            const SizedBox(height: 24),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: const LinearProgressIndicator(
-                value: 0.14,
-                minHeight: 6,
-                backgroundColor: Color(0xFFDBE9E5),
-                color: HeliumColors.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr(
-                fa,
-                'برای شروع، یک کسب‌وکار جدید بسازید یا نسخه پشتیبان خود را بازیابی کنید.',
-                'To start, create a new business or restore your backup.',
-              ),
-              style: const TextStyle(color: HeliumColors.muted),
-            ),
-            const SizedBox(height: 15),
-            NoticeBox(
-              tr(
-                fa,
-                'تمام اطلاعات روی دستگاه شما باقی می‌ماند.',
-                'All your data stays on this device.',
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              key: const Key('welcome.new'),
-              onPressed: () => context.push('/setup'),
-              child: Text(tr(fa, 'راه‌اندازی کسب‌وکار', 'Set up a business')),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              key: const Key('welcome.restore'),
-              onPressed: () => restoreBackupFlow(context),
-              child: Text(tr(fa, 'بازیابی نسخه پشتیبان', 'Restore a backup')),
-            ),
-          ],
-        ),
+    return OnbPage(
+      progress: 0.14,
+      title: tr(fa, 'به هلیوم خوش آمدید', 'Welcome to Helium'),
+      subtitle: tr(
+        fa,
+        'برای شروع، یک کسب‌وکار جدید بسازید یا نسخه پشتیبان خود را بازیابی کنید.',
+        'To start, create a new business or restore your backup.',
       ),
+      children: [
+        KitNotice(
+          tr(
+            fa,
+            'تمام اطلاعات روی دستگاه شما باقی می‌ماند.',
+            'All your data stays on this device.',
+          ),
+        ),
+        KitButton(
+          tr(fa, 'راه‌اندازی کسب‌وکار', 'Set up a business'),
+          key: const Key('welcome.new'),
+          primary: true,
+          onPressed: () => context.push('/setup'),
+        ),
+        KitButton(
+          tr(fa, 'بازیابی نسخه پشتیبان', 'Restore a backup'),
+          key: const Key('welcome.restore'),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const RestorePage())),
+        ),
+        KitButton(
+          tr(fa, 'خروج', 'Exit'),
+          key: const Key('welcome.exit'),
+          primary: true,
+          onPressed: () => SystemNavigator.pop(),
+        ),
+      ],
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Setup wizard: on-business · on-fiscal · on-warehouse · on-admin ·
+// on-recovery-key · on-backup · on-review · on-success · on-cancel-setup
+// ---------------------------------------------------------------------------
 
 class SetupPage extends StatefulWidget {
   const SetupPage({super.key});
@@ -88,6 +306,7 @@ class SetupPage extends StatefulWidget {
 class _SetupPageState extends State<SetupPage> {
   int _step = 0;
   bool _busy = false;
+  bool _cancelling = false;
   String _error = '';
 
   final _bizName = TextEditingController();
@@ -101,7 +320,10 @@ class _SetupPageState extends State<SetupPage> {
   final _fiscalEnd = TextEditingController(
     text: '${DateTime.now().year}-12-31',
   );
+  String _currency = 'IRR';
+  // 'toman' | 'rial' | 'base' (base unit = IRR = rial display).
   String _displayUnit = 'toman';
+  String _calendar = 'jalali';
   final _warehouse = TextEditingController();
   final _cash = TextEditingController();
   final _adminName = TextEditingController();
@@ -143,6 +365,20 @@ class _SetupPageState extends State<SetupPage> {
   // 4 recovery (protected only), 5 backup/appearance, 6 review, 7 success
   List<int> get _steps => [0, 1, 2, 3, if (_protected) 4, 5, 6, 7];
 
+  // Progress widths from the mockups (pages/on-*.html).
+  double get _progress => _cancelling
+      ? 0.14
+      : switch (_step) {
+          0 => 0.28,
+          1 => 0.42,
+          2 => 0.56,
+          3 => 0.70,
+          4 => 0.70,
+          5 => 0.84,
+          6 => 0.98,
+          _ => 0.14,
+        };
+
   String _title(bool fa) => switch (_step) {
     0 => tr(fa, 'اطلاعات کسب‌وکار', 'Business information'),
     1 => tr(fa, 'دوره مالی و واحد پول', 'Fiscal period & currency'),
@@ -152,6 +388,45 @@ class _SetupPageState extends State<SetupPage> {
     5 => tr(fa, 'پشتیبان‌گیری و ظاهر', 'Backup & appearance'),
     6 => tr(fa, 'بازبینی و ایجاد کسب‌وکار', 'Review & create'),
     _ => tr(fa, 'هلیوم آماده استفاده است', 'Helium is ready'),
+  };
+
+  String _subtitle(bool fa) => switch (_step) {
+    0 => tr(
+      fa,
+      'مشخصات مورد استفاده در فاکتورها و گزارش‌ها.',
+      'Details used on invoices and reports.',
+    ),
+    1 => tr(
+      fa,
+      'تنظیمات مبنای حسابداری را تعیین کنید.',
+      'Set the accounting basics.',
+    ),
+    2 => tr(
+      fa,
+      'نام انبار اصلی و صندوق پیش‌فرض را تعیین کنید.',
+      'Name the main warehouse and the default cash account.',
+    ),
+    3 => tr(
+      fa,
+      'حساب مدیر تنها روی همین دستگاه ایجاد می‌شود.',
+      'The admin account is created on this device only.',
+    ),
+    4 => tr(
+      fa,
+      'کلید را در مکانی امن خارج از دستگاه نگه دارید.',
+      'Keep the key somewhere safe outside the device.',
+    ),
+    5 => tr(fa, 'تنظیمات قابل تغییر در آینده.', 'You can change these later.'),
+    6 => tr(
+      fa,
+      'قبل از ایجاد پایگاه داده، تنظیمات را مرور کنید.',
+      'Review the settings before the database is created.',
+    ),
+    _ => tr(
+      fa,
+      'کسب‌وکار شما با موفقیت ایجاد شد.',
+      'Your business was created successfully.',
+    ),
   };
 
   bool _validateStep(bool fa) {
@@ -168,7 +443,7 @@ class _SetupPageState extends State<SetupPage> {
       case 1:
         if (!isValidIsoDate(_fiscalStart.text.trim()) ||
             !isValidIsoDate(_fiscalEnd.text.trim()) ||
-            _fiscalEnd.text.compareTo(_fiscalStart.text) < 0) {
+            _fiscalEnd.text.trim().compareTo(_fiscalStart.text.trim()) < 0) {
           _error = tr(
             fa,
             'تاریخ‌های دوره مالی معتبر نیستند (YYYY-MM-DD).',
@@ -242,11 +517,25 @@ class _SetupPageState extends State<SetupPage> {
     }
   }
 
+  void _leave() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/welcome');
+    }
+  }
+
   void _back() {
+    if (_created) return;
+    if (_cancelling) {
+      setState(() => _cancelling = false);
+      return;
+    }
     final steps = _steps;
     final idx = steps.indexOf(_step);
+    _error = '';
     if (idx <= 0) {
-      context.pop();
+      _leave();
     } else {
       if (_step == 4) {
         // Abandoning the recovery step discards the staged key.
@@ -257,10 +546,36 @@ class _SetupPageState extends State<SetupPage> {
     }
   }
 
+  /// on-cancel-setup · "حذف پیش‌نویس و بازگشت": drop the staged draft
+  /// (nothing was written yet) and return to the welcome screen.
+  void _discardDraft() {
+    for (final c in [
+      _bizName,
+      _owner,
+      _tax,
+      _phone,
+      _address,
+      _warehouse,
+      _cash,
+      _adminName,
+      _username,
+      _pw,
+      _pw2,
+    ]) {
+      c.clear();
+    }
+    _recoveryKey = '';
+    _recoveryAck = false;
+    _reviewAck = false;
+    context.app.previewPrefs(fa: true, themeMode: ThemeMode.system);
+    _leave();
+  }
+
   Future<void> _create() async {
     final app = context.app;
     setState(() => _busy = true);
     try {
+      final unit = _displayUnit == 'toman' ? 'toman' : 'rial';
       await app.repo.createWorkspace(
         SetupInput(
           businessName: _bizName.text,
@@ -270,7 +585,8 @@ class _SetupPageState extends State<SetupPage> {
           address: _address.text,
           fiscalStart: _fiscalStart.text.trim(),
           fiscalEnd: _fiscalEnd.text.trim(),
-          displayUnit: _displayUnit,
+          currency: _currency,
+          displayUnit: unit,
           warehouseName: _warehouse.text,
           cashName: _cash.text,
           adminName: _adminName.text,
@@ -282,11 +598,17 @@ class _SetupPageState extends State<SetupPage> {
           backupAuto: _backupAuto,
         ),
       );
+      // Display preferences read by the app at runtime.
+      await app.repo.setSetting('display_unit', unit);
+      await app.repo.setSetting('calendar', _calendar);
       _pw.clear();
       _pw2.clear();
       _recoveryKey = '';
       _created = true;
-      setState(() => _step = 7);
+      setState(() {
+        _error = '';
+        _step = 7;
+      });
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -304,382 +626,768 @@ class _SetupPageState extends State<SetupPage> {
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
-    final steps = _steps;
-    final progress = (steps.indexOf(_step) + 1) / steps.length;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_title(fa)),
-        leading: _created
-            ? const SizedBox.shrink()
-            : IconButton(
-                key: const Key('setup.back'),
-                icon: KitIcon('back'),
-                onPressed: _back,
-              ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            LinearProgressIndicator(value: progress),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  if (_error.isNotEmpty)
-                    Card(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text(_error),
-                      ),
-                    ),
-                  ..._stepBody(fa),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: _step == 7
-                  ? FilledButton(
-                      key: const Key('success.start'),
-                      onPressed: _finish,
-                      child: Text(tr(fa, 'شروع استفاده', 'Start using Helium')),
-                    )
-                  : FilledButton(
-                      key: Key(_step == 6 ? 'review.create' : 'setup.next'),
-                      onPressed: _busy ? null : _next,
-                      child: _busy
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              _step == 6
-                                  ? tr(fa, 'ایجاد و شروع', 'Create & start')
-                                  : tr(fa, 'ادامه', 'Continue'),
-                            ),
-                    ),
-            ),
-          ],
+    final Widget page;
+    if (_cancelling) {
+      // Reference: pages/on-cancel-setup.html
+      page = OnbPage(
+        key: const ValueKey('setup.cancel'),
+        progress: _progress,
+        title: tr(fa, 'لغو راه‌اندازی؟', 'Cancel setup?'),
+        subtitle: tr(
+          fa,
+          'اطلاعات واردشده در این جلسه ذخیره نخواهد شد.',
+          'Information entered in this session will not be saved.',
         ),
-      ),
+        children: [
+          KitButton(
+            tr(fa, 'ادامه راه‌اندازی', 'Continue setup'),
+            key: const Key('cancel-setup.continue'),
+            primary: true,
+            onPressed: () => setState(() => _cancelling = false),
+          ),
+          KitButton(
+            tr(fa, 'حذف پیش‌نویس و بازگشت', 'Discard draft and go back'),
+            key: const Key('cancel-setup.discard'),
+            onPressed: _discardDraft,
+          ),
+        ],
+      );
+    } else {
+      page = OnbPage(
+        key: ValueKey('setup.step.$_step'),
+        progress: _progress,
+        title: _title(fa),
+        subtitle: _subtitle(fa),
+        children: [..._stepBody(fa), onbError(_error), ..._buttons(fa)],
+      );
+    }
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: page,
     );
+  }
+
+  List<Widget> _buttons(bool fa) {
+    final cancel = KitButton(
+      tr(fa, 'لغو راه‌اندازی', 'Cancel setup'),
+      key: const Key('setup.cancel'),
+      onPressed: _busy ? null : () => setState(() => _cancelling = true),
+    );
+    final back = KitButton(
+      tr(fa, 'بازگشت', 'Back'),
+      key: const Key('setup.back'),
+      onPressed: _busy ? null : _back,
+    );
+    switch (_step) {
+      case 4:
+        // on-recovery-key: copy · save (primary), continue · back.
+        return [
+          KitButton(
+            tr(fa, 'کپی کلید', 'Copy key'),
+            key: const Key('recovery-key.copy'),
+            primary: true,
+            icon: 'share',
+            onPressed: () => copyRecoveryKey(context, _recoveryKey),
+          ),
+          KitButton(
+            tr(fa, 'ذخیره کلید', 'Save key'),
+            key: const Key('recovery-key.save'),
+            primary: true,
+            icon: 'download',
+            onPressed: () => saveRecoveryKey(context, _recoveryKey),
+          ),
+          KitButton(
+            tr(fa, 'ادامه', 'Continue'),
+            key: const Key('setup.next'),
+            onPressed: _next,
+          ),
+          back,
+        ];
+      case 5:
+        // on-backup: continue · back · cancel (all secondary).
+        return [
+          KitButton(
+            tr(fa, 'ادامه', 'Continue'),
+            key: const Key('setup.next'),
+            onPressed: _next,
+          ),
+          back,
+          cancel,
+        ];
+      case 6:
+        return [
+          KitButton(
+            tr(fa, 'ایجاد و شروع', 'Create & start'),
+            key: const Key('review.create'),
+            primary: true,
+            busy: _busy,
+            onPressed: _next,
+          ),
+          back,
+          cancel,
+        ];
+      case 7:
+        return [
+          KitButton(
+            tr(fa, 'شروع استفاده', 'Start using Helium'),
+            key: const Key('success.start'),
+            primary: true,
+            onPressed: _finish,
+          ),
+        ];
+      default:
+        return [
+          KitButton(
+            tr(fa, 'ادامه', 'Continue'),
+            key: const Key('setup.next'),
+            primary: true,
+            onPressed: _next,
+          ),
+          back,
+          cancel,
+        ];
+    }
   }
 
   List<Widget> _stepBody(bool fa) {
     switch (_step) {
       case 0:
+        // Reference: pages/on-business.html
         return [
-          TextFieldX(
+          KitField(
             key: const Key('business.name'),
+            label: tr(fa, 'نام کسب‌وکار *', 'Business name *'),
             controller: _bizName,
-            labelFa: 'نام کسب‌وکار *',
-            labelEn: 'Business name *',
           ),
-          TextFieldX(
+          KitField(
             key: const Key('business.owner'),
+            label: tr(fa, 'نام مالک', 'Owner name'),
             controller: _owner,
-            labelFa: 'نام مالک',
-            labelEn: 'Owner name',
           ),
-          TextFieldX(
+          KitField(
             key: const Key('business.tax'),
+            label: tr(fa, 'کد اقتصادی', 'Tax / economic code'),
             controller: _tax,
-            labelFa: 'کد اقتصادی',
-            labelEn: 'Tax / economic code',
+            ltr: true,
           ),
-          TextFieldX(
+          KitField(
             key: const Key('business.phone'),
+            label: tr(fa, 'شماره تماس', 'Phone'),
             controller: _phone,
-            labelFa: 'شماره تماس',
-            labelEn: 'Phone',
             keyboardType: TextInputType.phone,
+            ltr: true,
           ),
-          TextFieldX(
+          KitField(
             key: const Key('business.address'),
+            label: tr(fa, 'نشانی', 'Address'),
             controller: _address,
-            labelFa: 'نشانی',
-            labelEn: 'Address',
-            maxLines: 2,
           ),
         ];
       case 1:
+        // Reference: pages/on-fiscal.html
         return [
-          TextFieldX(
+          KitField(
             key: const Key('fiscal.start'),
+            label: tr(fa, 'شروع سال مالی *', 'Fiscal year start *'),
+            hint: 'YYYY-MM-DD',
             controller: _fiscalStart,
-            labelFa: 'شروع سال مالی (YYYY-MM-DD) *',
-            labelEn: 'Fiscal year start (YYYY-MM-DD) *',
-            textDirection: TextDirection.ltr,
+            ltr: true,
           ),
-          TextFieldX(
+          KitField(
             key: const Key('fiscal.end'),
+            label: tr(fa, 'پایان سال مالی *', 'Fiscal year end *'),
+            hint: 'YYYY-MM-DD',
             controller: _fiscalEnd,
-            labelFa: 'پایان سال مالی (YYYY-MM-DD) *',
-            labelEn: 'Fiscal year end (YYYY-MM-DD) *',
-            textDirection: TextDirection.ltr,
+            ltr: true,
           ),
-          Text(tr(fa, 'نمایش مبلغ', 'Amount display')),
-          const SizedBox(height: 8),
-          SegmentedButton<String>(
-            key: const Key('fiscal.display'),
-            segments: [
-              ButtonSegment(
-                value: 'toman',
-                label: Text(tr(fa, 'تومان', 'Toman')),
-              ),
-              ButtonSegment(value: 'rial', label: Text(tr(fa, 'ریال', 'Rial'))),
+          // Amounts are stored as exact IRR integers; IRR is the only
+          // base currency the ledger supports.
+          KitSelect<String>(
+            key: const ValueKey('fiscal.currency'),
+            label: tr(fa, 'واحد پول پایه', 'Base currency'),
+            value: _currency,
+            items: [('IRR', tr(fa, 'ریال IRR', 'Rial IRR'))],
+            onChanged: (v) => setState(() => _currency = v ?? 'IRR'),
+          ),
+          KitSelect<String>(
+            key: const ValueKey('fiscal.display'),
+            label: tr(fa, 'نمایش مبلغ', 'Amount display'),
+            value: _displayUnit,
+            items: [
+              ('toman', tr(fa, 'تومان', 'Toman')),
+              ('rial', tr(fa, 'ریال', 'Rial')),
+              ('base', tr(fa, 'واحد پایه', 'Base unit')),
             ],
-            selected: {_displayUnit},
-            onSelectionChanged: (s) => setState(() => _displayUnit = s.first),
+            onChanged: (v) => setState(() => _displayUnit = v ?? 'toman'),
           ),
-          const SizedBox(height: 12),
-          Text(
-            tr(
-              fa,
-              'مبالغ به‌صورت دقیق با واحد پایه ریال ذخیره می‌شوند؛ '
-                  'نمایش تومان فقط تبدیل نمایشی است.',
-              'Amounts are stored exactly in IRR; Toman is display only.',
-            ),
+          KitSelect<String>(
+            key: const ValueKey('fiscal.calendar'),
+            label: tr(fa, 'تقویم نمایشی', 'Display calendar'),
+            value: _calendar,
+            items: [
+              ('jalali', tr(fa, 'شمسی', 'Solar Hijri')),
+              ('gregorian', tr(fa, 'میلادی', 'Gregorian')),
+            ],
+            onChanged: (v) => setState(() => _calendar = v ?? 'jalali'),
           ),
         ];
       case 2:
+        // Reference: pages/on-warehouse.html
         return [
-          TextFieldX(
+          KitField(
             key: const Key('warehouse.warehouse'),
+            label: tr(fa, 'نام انبار *', 'Warehouse name *'),
             controller: _warehouse,
-            labelFa: 'نام انبار *',
-            labelEn: 'Warehouse name *',
           ),
-          TextFieldX(
+          KitField(
             key: const Key('warehouse.cash'),
+            label: tr(fa, 'نام صندوق *', 'Cash account name *'),
             controller: _cash,
-            labelFa: 'نام صندوق *',
-            labelEn: 'Cash account name *',
           ),
-          Text(
+          KitNotice(
             tr(
               fa,
-              'هر دو با موجودی صفر ایجاد می‌شوند.',
-              'Both start with zero balance.',
+              'موجودی و مانده اولیه صفر است؛ بعداً سند افتتاحیه ثبت کنید.',
+              'Opening stock and balances are zero; post an opening entry later.',
             ),
           ),
         ];
       case 3:
+        // Reference: pages/on-admin.html
         return [
-          TextFieldX(
+          KitField(
             key: const Key('admin.name'),
+            label: tr(fa, 'نام نمایشی *', 'Display name *'),
             controller: _adminName,
-            labelFa: 'نام نمایشی *',
-            labelEn: 'Display name *',
           ),
-          TextFieldX(
+          KitField(
             key: const Key('admin.username'),
+            label: tr(fa, 'نام کاربری *', 'Username *'),
             controller: _username,
-            labelFa: 'نام کاربری *',
-            labelEn: 'Username *',
-            textDirection: TextDirection.ltr,
+            ltr: true,
           ),
-          SwitchListTile(
+          KitSelect<bool>(
             key: const Key('admin.mode'),
-            title: Text(tr(fa, 'محافظت با رمز عبور', 'Password protection')),
-            subtitle: Text(
-              tr(
-                fa,
-                'بدون رمز، برنامه مستقیم باز می‌شود. قفل برنامه '
-                    'رمزنگاری پایگاه داده نیست.',
-                'Without a password the app opens directly. App lock '
-                    'is not database encryption.',
-              ),
-            ),
+            label: tr(fa, 'محافظت از برنامه', 'App protection'),
             value: _protected,
+            items: [
+              (false, tr(fa, 'بدون رمز عبور', 'No password')),
+              (true, tr(fa, 'با رمز عبور', 'With password')),
+            ],
             onChanged: (v) => setState(() {
-              _protected = v;
-              if (!v) {
+              _protected = v ?? false;
+              if (!_protected) {
                 _pw.clear();
                 _pw2.clear();
                 _recoveryKey = '';
+                _recoveryAck = false;
               }
             }),
           ),
           if (_protected) ...[
-            PasswordField(
+            OnbPasswordField(
               key: const Key('admin.password'),
+              label: tr(fa, 'رمز عبور', 'Password'),
               controller: _pw,
-              labelFa: 'رمز عبور (۱۲ تا ۱۲۸ نویسه)',
-              labelEn: 'Password (12–128 characters)',
               actionId: 'admin.password',
             ),
-            PasswordField(
+            OnbPasswordField(
               key: const Key('admin.confirm'),
+              label: tr(fa, 'تکرار رمز عبور', 'Repeat password'),
               controller: _pw2,
-              labelFa: 'تکرار رمز عبور',
-              labelEn: 'Repeat password',
               actionId: 'admin.confirm',
             ),
           ],
+          KitNotice(
+            _protected
+                ? tr(
+                    fa,
+                    'رمز عبور ۱۲ تا ۱۲۸ نویسه است. قفل برنامه رمزنگاری پایگاه داده نیست.',
+                    'Password is 12–128 characters. App lock is not database encryption.',
+                  )
+                : tr(
+                    fa,
+                    'در حالت بدون رمز هر شخص دارای دسترسی به دستگاه می‌تواند وارد شود.',
+                    'Without a password, anyone with access to this device can sign in.',
+                  ),
+          ),
         ];
       case 4:
+        // Reference: pages/on-recovery-key.html
         return [
-          Text(
-            tr(
+          OnbKeyField(
+            label: tr(fa, 'کلید اضطراری', 'Recovery key'),
+            value: _recoveryKey,
+            fieldKey: const Key('recovery-key.key'),
+          ),
+          OnbCheckField(
+            label: tr(
               fa,
-              'کلید را در مکانی امن خارج از دستگاه نگه دارید. این کلید '
-                  'فقط یک بار نشان داده می‌شود و برای حذف رمز عبور لازم است.',
-              'Keep this key somewhere safe outside the device. It is '
-                  'shown once and is required to remove the password.',
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: SelectableText(
-                _recoveryKey,
-                key: const Key('recovery-key.key'),
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ),
-          ),
-          OutlinedButton.icon(
-            key: const Key('recovery-key.copy'),
-            icon: KitIcon('share'),
-            label: Text(tr(fa, 'کپی کلید', 'Copy key')),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: _recoveryKey));
-              if (mounted) {
-                showOk(
-                  context,
-                  'کلید کپی شد؛ مراقب حافظه موقت باشید.',
-                  'Key copied; mind the clipboard.',
-                );
-              }
-            },
-          ),
-          CheckboxListTile(
-            key: const Key('recovery-key.ack'),
-            title: Text(
-              tr(
-                fa,
-                'کلید را در جای امن ذخیره کرده‌ام',
-                'I saved the key somewhere safe',
-              ),
+              'کلید را در جای امن ذخیره کرده‌ام',
+              'I saved the key somewhere safe',
             ),
             value: _recoveryAck,
-            onChanged: (v) => setState(() => _recoveryAck = v ?? false),
+            toggleKey: const Key('recovery-key.ack'),
+            onChanged: (v) => setState(() => _recoveryAck = v),
+          ),
+          KitNotice(
+            tr(
+              fa,
+              'کلید واقعی فقط یک بار نمایش داده می‌شود.',
+              'The real key is shown only once.',
+            ),
           ),
         ];
       case 5:
+        // Reference: pages/on-backup.html
         return [
-          SwitchListTile(
-            key: const Key('backup.auto'),
-            title: Text(
-              tr(
-                fa,
-                'پشتیبان خودکار هنگام اجرای برنامه',
-                'Automatic backup while the app runs',
-              ),
+          OnbCheckField(
+            label: tr(
+              fa,
+              'پشتیبان خودکار هنگام اجرای برنامه',
+              'Automatic backup while the app runs',
             ),
             value: _backupAuto,
+            isSwitch: true,
+            toggleKey: const Key('backup.auto'),
             onChanged: (v) => setState(() => _backupAuto = v),
           ),
-          const SizedBox(height: 12),
-          Text(tr(fa, 'پوسته', 'Theme')),
-          const SizedBox(height: 8),
-          SegmentedButton<String>(
+          KitSelect<String>(
             key: const Key('backup.theme'),
-            segments: [
-              ButtonSegment(
-                value: 'system',
-                label: Text(tr(fa, 'سیستم', 'System')),
-              ),
-              ButtonSegment(
-                value: 'light',
-                label: Text(tr(fa, 'روشن', 'Light')),
-              ),
-              ButtonSegment(value: 'dark', label: Text(tr(fa, 'تیره', 'Dark'))),
+            label: tr(fa, 'پوسته', 'Theme'),
+            value: _themeMode,
+            items: [
+              ('light', tr(fa, 'روشن', 'Light')),
+              ('dark', tr(fa, 'تاریک', 'Dark')),
+              ('system', tr(fa, 'سیستم', 'System')),
             ],
-            selected: {_themeMode},
-            onSelectionChanged: (s) => setState(() => _themeMode = s.first),
+            onChanged: (v) {
+              setState(() => _themeMode = v ?? 'system');
+              context.app.previewPrefs(
+                themeMode: switch (_themeMode) {
+                  'light' => ThemeMode.light,
+                  'dark' => ThemeMode.dark,
+                  _ => ThemeMode.system,
+                },
+              );
+            },
           ),
-          const SizedBox(height: 16),
-          Text(tr(fa, 'زبان', 'Language')),
-          const SizedBox(height: 8),
-          SegmentedButton<String>(
+          KitSelect<String>(
             key: const Key('backup.language'),
-            segments: const [
-              ButtonSegment(value: 'fa', label: Text('فارسی')),
-              ButtonSegment(value: 'en', label: Text('English')),
-            ],
-            selected: {_language},
-            onSelectionChanged: (s) {
-              setState(() => _language = s.first);
+            label: tr(fa, 'زبان', 'Language'),
+            value: _language,
+            items: const [('fa', 'فارسی'), ('en', 'English')],
+            onChanged: (v) {
+              setState(() => _language = v ?? 'fa');
               context.app.previewPrefs(fa: _language == 'fa');
             },
           ),
         ];
       case 6:
-        final rows = <(String, String)>[
-          (tr(fa, 'کسب‌وکار', 'Business'), _bizName.text.trim()),
-          (
-            tr(fa, 'دوره مالی', 'Fiscal period'),
-            '${_fiscalStart.text.trim()} — ${_fiscalEnd.text.trim()}',
-          ),
-          (tr(fa, 'انبار', 'Warehouse'), _warehouse.text.trim()),
-          (tr(fa, 'صندوق', 'Cash'), _cash.text.trim()),
-          (
-            tr(fa, 'مدیر', 'Admin'),
-            '${_adminName.text.trim()} (${_username.text.trim()})',
-          ),
-          (
-            tr(fa, 'محافظت', 'Protection'),
-            _protected
-                ? tr(fa, 'رمز عبور + کلید اضطراری', 'Password + recovery key')
-                : tr(fa, 'بدون رمز', 'No password'),
-          ),
-        ];
+        // Reference: pages/on-review.html
+        final unitLabel = switch (_displayUnit) {
+          'rial' => tr(fa, 'ریال', 'Rial'),
+          'base' => tr(fa, 'واحد پایه', 'Base unit'),
+          _ => tr(fa, 'تومان', 'Toman'),
+        };
         return [
-          Card(
-            child: Column(
-              children: rows
-                  .map((r) => ListTile(title: Text(r.$1), subtitle: Text(r.$2)))
-                  .toList(),
-            ),
+          OnbSummaryField(
+            key: const Key('review.summary'),
+            label: tr(fa, 'خلاصه تنظیمات', 'Settings summary'),
+            rows: [
+              (tr(fa, 'کسب‌وکار', 'Business'), _bizName.text.trim()),
+              (
+                tr(fa, 'دوره مالی', 'Fiscal period'),
+                '${_fiscalStart.text.trim()} — ${_fiscalEnd.text.trim()}',
+              ),
+              (tr(fa, 'واحد پول', 'Currency'), '$_currency · $unitLabel'),
+              (
+                tr(fa, 'تقویم', 'Calendar'),
+                _calendar == 'jalali'
+                    ? tr(fa, 'شمسی', 'Solar Hijri')
+                    : tr(fa, 'میلادی', 'Gregorian'),
+              ),
+              (tr(fa, 'انبار', 'Warehouse'), _warehouse.text.trim()),
+              (tr(fa, 'صندوق', 'Cash'), _cash.text.trim()),
+              (
+                tr(fa, 'مدیر', 'Admin'),
+                '${_adminName.text.trim()} (${_username.text.trim()})',
+              ),
+              (
+                tr(fa, 'محافظت', 'Protection'),
+                _protected
+                    ? tr(
+                        fa,
+                        'رمز عبور + کلید اضطراری',
+                        'Password + recovery key',
+                      )
+                    : tr(fa, 'بدون رمز', 'No password'),
+              ),
+              (
+                tr(fa, 'پشتیبان خودکار', 'Automatic backup'),
+                _backupAuto ? tr(fa, 'فعال', 'On') : tr(fa, 'غیرفعال', 'Off'),
+              ),
+            ],
           ),
-          CheckboxListTile(
-            key: const Key('review.ack'),
-            title: Text(
-              tr(fa, 'اطلاعات را بررسی کردم', 'I reviewed this information'),
+          OnbCheckField(
+            label: tr(
+              fa,
+              'اطلاعات را بررسی کردم',
+              'I reviewed this information',
             ),
             value: _reviewAck,
-            onChanged: (v) => setState(() => _reviewAck = v ?? false),
+            toggleKey: const Key('review.ack'),
+            onChanged: (v) => setState(() => _reviewAck = v),
+          ),
+          KitNotice(
+            tr(
+              fa,
+              'ایجاد فقط پس از تأیید نهایی انجام می‌شود.',
+              'Nothing is created until you confirm.',
+            ),
           ),
         ];
       default:
+        // Reference: pages/on-success.html
         return [
-          const Center(
-            child: KitImage('receipt-success', width: 160, height: 129),
-          ),
-          const SizedBox(height: 20),
-          Text(
+          KitNotice(
             tr(
               fa,
-              'کسب‌وکار شما با موجودی صفر ایجاد شد.',
-              'Your business was created with zero balances.',
+              'کسب‌وکار شما با موجودی صفر ایجاد شد؛ همه اطلاعات روی همین دستگاه ذخیره شده است.',
+              'Your business was created with zero balances; all data is stored on this device.',
             ),
-            textAlign: TextAlign.center,
           ),
         ];
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// on-restore · on-restore-review
+// ---------------------------------------------------------------------------
+
+/// Inspect-then-restore from the welcome screen: pick a local backup,
+/// inspect a temporary copy (the source file is never modified), review
+/// its summary, then swap it in with a rollback copy of the current
+/// database. Restore never removes a password.
+class RestorePage extends StatefulWidget {
+  const RestorePage({super.key});
+
+  @override
+  State<RestorePage> createState() => _RestorePageState();
+}
+
+class _BackupInfo {
+  _BackupInfo({
+    required this.file,
+    required this.name,
+    required this.business,
+    required this.fiscal,
+    required this.users,
+    required this.protectedUsers,
+    required this.modified,
+    required this.size,
+  });
+  final File file;
+  final String name;
+  final String business;
+  final String fiscal;
+  final int users;
+  final int protectedUsers;
+  final DateTime? modified;
+  final int size;
+}
+
+class _RestorePageState extends State<RestorePage> {
+  bool _review = false;
+  bool _busy = false;
+  bool _ack = false;
+  String _error = '';
+  File? _file;
+  String _fileName = '';
+  _BackupInfo? _info;
+  final _fileCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _fileCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    final picked = await FilePicker.pickFile();
+    if (picked == null || picked.path == null) return; // cancelled
+    setState(() {
+      _file = File(picked.path!);
+      _fileName = picked.name;
+      _fileCtrl.text = picked.name;
+      _error = '';
+    });
+  }
+
+  Future<void> _inspect() async {
+    final fa = context.fa;
+    if (_file == null) {
+      await _pick();
+      if (_file == null) return;
+    }
+    final src = _file!;
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    File? inspectFile;
+    try {
+      final bytes = await src.openRead(0, 16).first;
+      final header = String.fromCharCodes(bytes.take(15));
+      if (header != 'SQLite format 3') {
+        throw err('فایل پشتیبان معتبر نیست.', 'Not a valid backup file.');
+      }
+      final tmp = await getTemporaryDirectory();
+      inspectFile = File(p.join(tmp.path, 'helium-restore-inspect.db'));
+      await src.copy(inspectFile.path);
+      final inspectDb = HeliumDb(openInspectionExecutor(inspectFile));
+      final repo = Repo(inspectDb);
+      DbRow? biz;
+      var users = <DbRow>[];
+      try {
+        final integrity = await repo.integrityCheck();
+        final configured = integrity == 'ok' && await repo.isConfigured();
+        if (configured) {
+          biz = await repo.business();
+          users = await repo.users();
+        }
+      } finally {
+        await inspectDb.close();
+      }
+      if (biz == null) {
+        throw err(
+          'نسخه پشتیبان کسب‌وکار پیکربندی‌شده ندارد.',
+          'Backup has no configured workspace.',
+        );
+      }
+      DateTime? modified;
+      var size = 0;
+      try {
+        modified = await src.lastModified();
+        size = await src.length();
+      } catch (_) {}
+      final fiscalStart = rs(biz, 'fiscal_start');
+      final fiscalEnd = rs(biz, 'fiscal_end');
+      _info = _BackupInfo(
+        file: src,
+        name: _fileName,
+        business: rs(biz, 'name'),
+        fiscal: fiscalStart.isEmpty ? '' : '$fiscalStart — $fiscalEnd',
+        users: users.length,
+        protectedUsers: users
+            .where((u) => rs(u, 'protection') == 'password')
+            .length,
+        modified: modified,
+        size: size,
+      );
+      setState(() {
+        _review = true;
+        _ack = false;
+      });
+    } catch (e) {
+      setState(
+        () =>
+            _error = e is HeliumException ? e.message(fa) : tr(fa, '$e', '$e'),
+      );
+    } finally {
+      if (inspectFile != null) {
+        await inspectFile.delete().catchError((_) => inspectFile!);
+      }
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restore() async {
+    final info = _info;
+    if (info == null) return;
+    final app = context.app;
+    final fa = context.fa;
+    final router = GoRouter.of(context);
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      final dbFile = await databaseFile();
+      final rollback = File('${dbFile.path}.rollback');
+      await app.repo.checkpoint();
+      await app.repo.db.close();
+      if (await dbFile.exists()) {
+        await dbFile.copy(rollback.path);
+      }
+      // Remove WAL/SHM sidecars so the restored file is authoritative.
+      for (final suffix in ['-wal', '-shm']) {
+        final side = File('${dbFile.path}$suffix');
+        if (await side.exists()) await side.delete();
+      }
+      await info.file.copy(dbFile.path);
+      app.repo = Repo(await openDatabase());
+      final restoredOk =
+          await app.repo.integrityCheck() == 'ok' &&
+          await app.repo.isConfigured();
+      if (!restoredOk) {
+        await app.repo.db.close();
+        if (await rollback.exists()) await rollback.copy(dbFile.path);
+        app.repo = Repo(await openDatabase());
+        throw err(
+          'بازیابی ناموفق بود؛ داده قبلی برگردانده شد.',
+          'Restore failed; previous data was rolled back.',
+        );
+      }
+      await app.repo.audit('backup.restore', 'backup', null, info.name);
+      if (mounted) {
+        showOk(context, 'نسخه پشتیبان بازیابی شد.', 'Backup restored.');
+      }
+      await app.init();
+      router.go('/home');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e is HeliumException ? e.message(fa) : '$e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _sizeLabel(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    if (!_review) {
+      // Reference: pages/on-restore.html
+      return OnbPage(
+        key: const ValueKey('restore.pick'),
+        progress: 0.14,
+        title: tr(fa, 'بازیابی نسخه پشتیبان', 'Restore a backup'),
+        subtitle: tr(
+          fa,
+          'فایل پشتیبان محلی را انتخاب کنید.',
+          'Choose a local backup file.',
+        ),
+        children: [
+          KitField(
+            key: const Key('restore.file'),
+            label: tr(fa, 'فایل پشتیبان', 'Backup file'),
+            controller: _fileCtrl,
+            readOnly: true,
+            onTap: _busy ? null : _pick,
+            suffix: IconButton(
+              key: const Key('restore.pick'),
+              icon: KitIcon('folder', size: 20, color: Kit.green),
+              onPressed: _busy ? null : _pick,
+            ),
+          ),
+          KitNotice(
+            tr(
+              fa,
+              'فایل اصلی بدون تغییر باقی می‌ماند.',
+              'The original file is left unchanged.',
+            ),
+          ),
+          onbError(_error),
+          KitButton(
+            tr(fa, 'بررسی فایل', 'Check file'),
+            key: const Key('restore.inspect'),
+            primary: true,
+            busy: _busy,
+            onPressed: _inspect,
+          ),
+          KitButton(
+            tr(fa, 'بازگشت', 'Back'),
+            key: const Key('restore.back'),
+            onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+          ),
+        ],
+      );
+    }
+    final info = _info!;
+    final modified = info.modified;
+    // Reference: pages/on-restore-review.html
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) setState(() => _review = false);
+      },
+      child: OnbPage(
+        key: const ValueKey('restore.review'),
+        progress: 0.14,
+        title: tr(fa, 'بازبینی نسخه پشتیبان', 'Review backup'),
+        subtitle: tr(
+          fa,
+          'صحت و سازگاری نسخه پشتیبان را بررسی کنید.',
+          'Check that the backup is valid and compatible.',
+        ),
+        children: [
+          OnbSummaryField(
+            key: const Key('restore-review.summary'),
+            label: tr(fa, 'خلاصه نسخه پشتیبان', 'Backup summary'),
+            rows: [
+              (tr(fa, 'نسخه', 'Version'), tr(fa, 'سازگار', 'Compatible')),
+              (tr(fa, 'نام کسب‌وکار', 'Business name'), info.business),
+              (tr(fa, 'دوره مالی', 'Fiscal period'), info.fiscal),
+              (
+                tr(fa, 'تاریخ پشتیبان', 'Backup date'),
+                modified == null
+                    ? ''
+                    : modified
+                          .toIso8601String()
+                          .substring(0, 16)
+                          .replaceAll('T', ' '),
+              ),
+              (
+                tr(fa, 'کاربران', 'Users'),
+                '${info.users}${info.protectedUsers > 0 ? tr(fa, ' (دارای رمز عبور)', ' (password-protected)') : ''}',
+              ),
+              (tr(fa, 'فایل', 'File'), info.name),
+              (tr(fa, 'حجم', 'Size'), _sizeLabel(info.size)),
+            ],
+          ),
+          OnbCheckField(
+            label: tr(
+              fa,
+              'بازیابی به محل جدید را تأیید می‌کنم',
+              'I confirm restoring to the new location',
+            ),
+            value: _ack,
+            toggleKey: const Key('restore-review.ack'),
+            onChanged: (v) => setState(() => _ack = v),
+          ),
+          KitNotice(
+            tr(
+              fa,
+              'بازیابی رمز یا نقش‌های اصلی را حذف نمی‌کند؛ از داده فعلی نسخه بازگشت نگه داشته می‌شود.',
+              'Restore never removes passwords or roles; a rollback copy of current data is kept.',
+            ),
+          ),
+          onbError(_error),
+          KitButton(
+            tr(fa, 'بازیابی', 'Restore'),
+            key: const Key('restore-review.restore'),
+            primary: true,
+            busy: _busy,
+            onPressed: _ack ? _restore : null,
+          ),
+          KitButton(
+            tr(fa, 'بازگشت', 'Back'),
+            key: const Key('restore-review.back'),
+            onPressed: _busy ? null : () => setState(() => _review = false),
+          ),
+        ],
+      ),
+    );
   }
 }
