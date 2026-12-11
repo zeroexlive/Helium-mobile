@@ -8,6 +8,7 @@ import '../data/db.dart';
 import '../data/repository.dart';
 import '../widgets/common.dart';
 import 'catalog.dart' show docKindLabel, docStatusLabel;
+import 'scanner.dart';
 
 class DocumentsPage extends StatefulWidget {
   const DocumentsPage({super.key, required this.kind});
@@ -339,6 +340,66 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
     }
   }
 
+  /// productLookup scanner mode: resolves an exact registered code to
+  /// a product and returns it to this draft. Never posts or moves stock.
+  Future<void> _scanLine() async {
+    final code = await scanCode(context);
+    if (code == null || !mounted) return;
+    final product = await context.app.repo.productByBarcode(code);
+    if (!mounted) return;
+    if (product == null) {
+      final manual = await confirmDialog(
+        context,
+        actionId: 'scan.unknown-code',
+        titleFa: 'کد ناشناخته',
+        titleEn: 'Unknown code',
+        bodyFa: 'کالایی با کد $code ثبت نشده است. جستجوی دستی؟',
+        bodyEn: 'No product is registered with code $code. Search manually?',
+      );
+      if (manual && mounted) await _addLine();
+      return;
+    }
+    final pid = ri(product, 'id');
+    final existing = _lines.where((l) => l.productId == pid).toList();
+    if (existing.isNotEmpty) {
+      final inc = await confirmDialog(
+        context,
+        actionId: 'scan.repeat',
+        titleFa: 'افزایش مقدار؟',
+        titleEn: 'Increase quantity?',
+        bodyFa: '${rs(product, 'name')} در فاکتور هست. یک عدد اضافه شود؟',
+        bodyEn: '${rs(product, 'name')} is already on this draft. Add one more?',
+      );
+      if (!inc || !mounted) return;
+      final l = existing.first;
+      final q = parseQty(l.qty.text) ?? 0;
+      setState(() {
+        l.qty.text = formatQty(q + 1000, fa: false).replaceAll(',', '');
+      });
+      return;
+    }
+    _appendProduct(product);
+  }
+
+  void _appendProduct(DbRow picked) {
+    final price = ri(
+      picked,
+      widget.kind == 'purchase' ? 'purchase_price' : 'sale_price',
+    );
+    setState(() {
+      _lines.add(
+        _LineState(
+          productId: ri(picked, 'id'),
+          productName: rs(picked, 'name'),
+          qty: TextEditingController(text: '1'),
+          price: TextEditingController(text: _moneyText(price)),
+          discount: TextEditingController(text: '0'),
+          taxPct: TextEditingController(text: '${ri(picked, 'tax_bps') / 100}'),
+        ),
+      );
+    });
+  }
+
   Future<void> _addLine() async {
     final fa = context.fa;
     var search = '';
@@ -419,22 +480,7 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
       ),
     );
     if (picked == null || !mounted) return;
-    final price = ri(
-      picked,
-      widget.kind == 'purchase' ? 'purchase_price' : 'sale_price',
-    );
-    setState(() {
-      _lines.add(
-        _LineState(
-          productId: ri(picked, 'id'),
-          productName: rs(picked, 'name'),
-          qty: TextEditingController(text: '1'),
-          price: TextEditingController(text: _moneyText(price)),
-          discount: TextEditingController(text: '0'),
-          taxPct: TextEditingController(text: '${ri(picked, 'tax_bps') / 100}'),
-        ),
-      );
-    });
+    _appendProduct(picked);
   }
 
   @override
@@ -613,11 +659,26 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
             );
           }),
           if (!_isReturn)
-            OutlinedButton.icon(
-              key: const Key('document-edit.add-line'),
-              onPressed: _addLine,
-              icon: KitIcon('plus'),
-              label: Text(tr(fa, 'افزودن کالا', 'Add product')),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('document-edit.add-line'),
+                    onPressed: _addLine,
+                    icon: KitIcon('plus'),
+                    label: Text(tr(fa, 'افزودن کالا', 'Add product')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('document-edit.scan'),
+                    onPressed: _scanLine,
+                    icon: KitIcon('scan'),
+                    label: Text(tr(fa, 'اسکن بارکد', 'Scan barcode')),
+                  ),
+                ),
+              ],
             ),
           const SizedBox(height: 16),
           Card(
@@ -842,6 +903,14 @@ class DocumentDetailPage extends StatelessWidget {
                         ),
                       ),
                     ),
+                  OutlinedButton.icon(
+                    key: const Key('document.pdf'),
+                    onPressed: () => context.push('/document-pdf/$id'),
+                    icon: KitIcon('pdf'),
+                    label: Text(
+                      tr(fa, 'PDF / چاپ / اشتراک', 'PDF / print / share'),
+                    ),
+                  ),
                   OutlinedButton.icon(
                     key: const Key('document.duplicate'),
                     onPressed: () async {

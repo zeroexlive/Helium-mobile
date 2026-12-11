@@ -5,8 +5,8 @@ on:
     inputs:
       tag:
         description: "Release tag to create/update"
-        required: true
-        default: "v0.1.0"
+        required: false
+        default: ""
   push:
     branches:
       - main
@@ -87,7 +87,8 @@ jobs:
             if [ "${{ github.ref_type }}" = "tag" ]; then
               tag="${{ github.ref_name }}"
             else
-              tag="v0.1.0"
+              # Release tag follows pubspec.yaml version (e.g. 0.2.0+2 -> v0.2.0)
+              tag="v$(grep -E '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([^+]+).*/\1/')"
             fi
           fi
 

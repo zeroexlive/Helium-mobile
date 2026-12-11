@@ -1516,6 +1516,71 @@ class Repo {
     });
   }
 
+  /// Products (not services) with their system quantity in a warehouse,
+  /// for a physical count session.
+  Future<List<DbRow>> countSheet(int warehouseId) => q(
+    'SELECT p.id, p.name, p.unit, p.sku, p.barcode, p.purchase_price, '
+    'COALESCE(b.qty_milli,0) AS qty_milli, COALESCE(b.value,0) AS value '
+    'FROM products p LEFT JOIN stock_balances b '
+    'ON b.product_id=p.id AND b.warehouse_id=? '
+    'WHERE p.is_service=0 AND p.archived=0 ORDER BY p.name',
+    [warehouseId],
+  );
+
+  /// Posts a physical count: for every counted product whose counted
+  /// quantity differs from the system quantity, an adjustment receipt
+  /// (surplus, valued at current average cost or purchase price) or
+  /// issue (shortage, at average cost) is posted. All adjustments run
+  /// in one transaction; returns the number of adjusted products.
+  Future<int> postStockCount({
+    required int warehouseId,
+    required String date,
+    required Map<int, int> countedMilli,
+  }) async {
+    var adjusted = 0;
+    await db.transaction(() async {
+      for (final e in countedMilli.entries) {
+        if (e.value < 0) {
+          throw err('مقدار شمارش منفی است.', 'Counted quantity is negative.');
+        }
+        final bal = await _balance(e.key, warehouseId);
+        final system = ri(bal, 'qty_milli');
+        final diff = e.value - system;
+        if (diff == 0) continue;
+        if (diff > 0) {
+          var unitCost = 0;
+          if (system > 0) {
+            unitCost = mulDivRound(ri(bal, 'value'), 1000, system);
+          } else {
+            final p = await product(e.key);
+            unitCost = p == null ? 0 : ri(p, 'purchase_price');
+          }
+          await stockAdjust(
+            kind: 'receipt',
+            productId: e.key,
+            warehouseId: warehouseId,
+            qtyMilli: diff,
+            unitCost: unitCost,
+            date: date,
+            note: 'اضافی انبارگردانی',
+          );
+        } else {
+          await stockAdjust(
+            kind: 'issue',
+            productId: e.key,
+            warehouseId: warehouseId,
+            qtyMilli: -diff,
+            date: date,
+            note: 'کسری انبارگردانی',
+          );
+        }
+        adjusted++;
+      }
+      await audit('stock.count', 'warehouse', warehouseId, '$adjusted');
+    });
+    return adjusted;
+  }
+
   Future<void> stockTransfer({
     required int productId,
     required int fromWarehouseId,

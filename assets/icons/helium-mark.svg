@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 405 325" role="img" aria-label="Helium mark">
+<defs>
+<linearGradient id="left" x1="0.65" y1="0" x2="0.2" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#32934e"/><stop offset="0.55" stop-color="#09673e"/><stop offset="1" stop-color="#00452f"/></linearGradient>
+<linearGradient id="right" x1="0.65" y1="0" x2="0.25" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#4aaf58"/><stop offset="0.65" stop-color="#13813c"/><stop offset="1" stop-color="#006039"/></linearGradient>
+<linearGradient id="bridge" x1="0" y1="0.6" x2="1" y2="0.3"><stop stop-color="#a0e6a1"/><stop offset="1" stop-color="#3ba65b"/></linearGradient>
+</defs>
+<path d="M151 238 C165 212 185 197 210 202 L251 103 C232 125 211 140 186 140 Z" fill="url(#bridge)"/>
+<path d="M151 20 C194 20 221 55 207 101 L151 245 C137 282 111 306 77 305 C34 305 9 271 22 231 L79 80 C94 42 119 20 151 20Z" fill="url(#left)"/>
+<path d="M324 20 C367 20 395 56 381 99 L322 249 C308 285 282 306 249 306 C207 306 182 271 196 231 L254 80 C268 42 291 20 324 20Z" fill="url(#right)"/>
+</svg>

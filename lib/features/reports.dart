@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/kit_assets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/export.dart';
 import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/db.dart';
@@ -31,10 +32,22 @@ class ReportPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fa = context.fa;
+    final csv = <List<Object?>>[];
     return Scaffold(
-      appBar: AppBar(title: Text(_title(fa))),
+      appBar: AppBar(
+        title: Text(_title(fa)),
+        actions: [
+          if (kind != 'ledger')
+            IconButton(
+              key: Key('report.$kind.export-csv'),
+              tooltip: tr(fa, 'خروجی CSV', 'Export CSV'),
+              icon: const KitIcon('download'),
+              onPressed: () => _exportCsv(context),
+            ),
+        ],
+      ),
       body: AsyncView<List<Widget>>(
-        future: () => _rows(context),
+        future: () => _rows(context, csv),
         builder: (context, rows) => ListView(
           padding: const EdgeInsets.all(16),
           children: rows.isEmpty
@@ -50,12 +63,45 @@ class ReportPage extends StatelessWidget {
     );
   }
 
+  /// Exports every row of the report (not just the visible viewport)
+  /// recomputed from the database, with exact integer IRR amounts.
+  Future<void> _exportCsv(BuildContext context) async {
+    final fa = context.fa;
+    try {
+      final csv = <List<Object?>>[];
+      await _rows(context, csv);
+      if (csv.isEmpty) {
+        if (context.mounted) {
+          showOk(context, 'داده‌ای برای خروجی نیست.', 'Nothing to export.');
+        }
+        return;
+      }
+      final rows = <List<Object?>>[
+        [
+          tr(fa, 'عنوان', 'Title'),
+          tr(fa, 'جزئیات', 'Details'),
+          tr(fa, 'مبلغ (ریال)', 'Amount (IRR)'),
+        ],
+        ...csv,
+      ];
+      await shareBytes(
+        csvBytes(rows),
+        fileName: 'helium-report-$kind-${todayIso()}.csv',
+        mimeType: 'text/csv',
+      );
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
   Widget _line(
+    List<List<Object?>> csv,
     String title,
     int minor, {
     String subtitle = '',
     bool bold = false,
   }) {
+    csv.add([title, subtitle, minor]);
     return Card(
       child: ListTile(
         title: Text(
@@ -71,7 +117,10 @@ class ReportPage extends StatelessWidget {
     );
   }
 
-  Future<List<Widget>> _rows(BuildContext context) async {
+  Future<List<Widget>> _rows(
+    BuildContext context,
+    List<List<Object?>> csv,
+  ) async {
     final fa = context.fa;
     final app = context.app;
     final repo = app.repo;
@@ -81,7 +130,7 @@ class ReportPage extends StatelessWidget {
         return rows
             .where((r) => ri(r, 'receivable') != 0 || ri(r, 'payable') != 0)
             .map(
-              (r) => _line(
+              (r) => _line(csv, 
                 rs(r, 'name'),
                 ri(r, 'receivable') - ri(r, 'payable'),
                 subtitle:
@@ -100,7 +149,7 @@ class ReportPage extends StatelessWidget {
                   : rs(r, 'kind').contains('return'),
             )
             .map(
-              (r) => _line(
+              (r) => _line(csv, 
                 docKindLabel(fa, rs(r, 'kind')),
                 ri(r, 'total'),
                 subtitle:
@@ -112,13 +161,13 @@ class ReportPage extends StatelessWidget {
         final rows = await repo.inventory();
         final total = rows.fold(0, (a, r) => a + ri(r, 'value'));
         return [
-          _line(
+          _line(csv, 
             tr(fa, 'ارزش کل موجودی', 'Total stock value'),
             total,
             bold: true,
           ),
           ...rows.map(
-            (r) => _line(
+            (r) => _line(csv, 
               '${rs(r, 'product_name')} — ${rs(r, 'warehouse_name')}',
               ri(r, 'value'),
               subtitle:
@@ -135,14 +184,14 @@ class ReportPage extends StatelessWidget {
           final net = ri(r, 'debit') - ri(r, 'credit');
           if (rs(r, 'grp') == 'درآمد') {
             revenue -= net;
-            if (net != 0) out.add(_line(rs(r, 'name'), -net));
+            if (net != 0) out.add(_line(csv, rs(r, 'name'), -net));
           } else if (rs(r, 'grp') == 'هزینه') {
             expense += net;
-            if (net != 0) out.add(_line(rs(r, 'name'), net));
+            if (net != 0) out.add(_line(csv, rs(r, 'name'), net));
           }
         }
         out.add(
-          _line(
+          _line(csv, 
             tr(fa, 'سود (زیان) خالص', 'Net profit (loss)'),
             revenue - expense,
             bold: true,
@@ -171,11 +220,11 @@ class ReportPage extends StatelessWidget {
           }
         }
         return [
-          _line(tr(fa, 'دارایی‌ها', 'Assets'), assets, bold: true),
-          _line(tr(fa, 'بدهی‌ها', 'Liabilities'), liabilities),
-          _line(tr(fa, 'حقوق مالکانه', 'Equity'), equity),
-          _line(tr(fa, 'سود انباشته دوره', 'Retained earnings'), retained),
-          _line(
+          _line(csv, tr(fa, 'دارایی‌ها', 'Assets'), assets, bold: true),
+          _line(csv, tr(fa, 'بدهی‌ها', 'Liabilities'), liabilities),
+          _line(csv, tr(fa, 'حقوق مالکانه', 'Equity'), equity),
+          _line(csv, tr(fa, 'سود انباشته دوره', 'Retained earnings'), retained),
+          _line(csv, 
             tr(fa, 'جمع بدهی و حقوق مالکانه', 'Liabilities + equity'),
             liabilities + equity + retained,
             bold: true,
@@ -191,7 +240,7 @@ class ReportPage extends StatelessWidget {
           credit += ri(r, 'credit');
           if (ri(r, 'debit') == 0 && ri(r, 'credit') == 0) continue;
           out.add(
-            _line(
+            _line(csv, 
               '${rs(r, 'code')} ${rs(r, 'name')}',
               ri(r, 'debit') - ri(r, 'credit'),
               subtitle:
@@ -200,9 +249,9 @@ class ReportPage extends StatelessWidget {
             ),
           );
         }
-        out.add(_line(tr(fa, 'جمع بدهکار', 'Total debit'), debit, bold: true));
+        out.add(_line(csv, tr(fa, 'جمع بدهکار', 'Total debit'), debit, bold: true));
         out.add(
-          _line(tr(fa, 'جمع بستانکار', 'Total credit'), credit, bold: true),
+          _line(csv, tr(fa, 'جمع بستانکار', 'Total credit'), credit, bold: true),
         );
         return out;
       case 'ledger':
@@ -224,7 +273,7 @@ class ReportPage extends StatelessWidget {
         final rows = await repo.cashFlow();
         return rows
             .map(
-              (r) => _line(
+              (r) => _line(csv, 
                 paymentKindLabel(fa, rs(r, 'kind')),
                 ri(r, 'total'),
                 subtitle:

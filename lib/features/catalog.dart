@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../core/strings.dart';
 import '../data/db.dart';
 import '../widgets/common.dart';
+import 'scanner.dart';
 
 // ---------------- Contacts ----------------
 
@@ -636,12 +637,32 @@ class _ProductEditPageState extends State<ProductEditPage> {
                   labelEn: 'SKU',
                   textDirection: TextDirection.ltr,
                 ),
-                TextFieldX(
-                  key: const Key('product-edit.barcode'),
-                  controller: _barcode,
-                  labelFa: 'بارکد',
-                  labelEn: 'Barcode',
-                  textDirection: TextDirection.ltr,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFieldX(
+                        key: const Key('product-edit.barcode'),
+                        controller: _barcode,
+                        labelFa: 'بارکد',
+                        labelEn: 'Barcode',
+                        textDirection: TextDirection.ltr,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('product-edit.scan-barcode'),
+                      tooltip: tr(fa, 'اسکن بارکد', 'Scan barcode'),
+                      icon: const KitIcon('scan'),
+                      // bindProductCode mode: stages the raw code in the
+                      // field only; uniqueness is enforced on save.
+                      onPressed: () async {
+                        final code = await scanCode(context);
+                        if (code != null && mounted) {
+                          setState(() => _barcode.text = code);
+                        }
+                      },
+                    ),
+                  ],
                 ),
                 TextFieldX(
                   controller: _category,
