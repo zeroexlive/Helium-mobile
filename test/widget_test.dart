@@ -20,7 +20,6 @@ void main() {
     await controller.init();
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('welcome.new')), findsOneWidget);
     // Provided kit brand mark is used, not a drawn substitute.
     expect(
       find.byWidgetPredicate(
@@ -32,12 +31,17 @@ void main() {
       ),
       findsOneWidget,
     );
+    // The v3 welcome illustration pushes the buttons below the fold of
+    // the 800x600 test surface (lazy list), so scroll them in first.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('welcome.new')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('welcome.new')), findsOneWidget);
     expect(find.byKey(const Key('shell.home')), findsNothing);
 
-    // The v3 welcome illustration pushes the buttons below the fold of
-    // the 800x600 test surface.
-    await tester.ensureVisible(find.byKey(const Key('welcome.new')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome.new')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('business.name')), findsOneWidget);

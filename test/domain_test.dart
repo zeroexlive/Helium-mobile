@@ -279,6 +279,43 @@ void main() {
       expect(rs(after, 'recovery_verifier'), isEmpty);
     });
 
+    test('cash account opening balance posts atomically', () async {
+      await setupUnprotected();
+      final id = await repo.saveCashAccount(
+        null,
+        'Bank A',
+        'bank',
+        number: '0123456789',
+        opening: 120000,
+      );
+      final acct = (await repo.cashAccounts()).firstWhere(
+        (c) => ri(c, 'id') == id,
+      );
+      expect(ri(acct, 'balance'), 120000);
+      expect(rs(acct, 'number'), '0123456789');
+      expect(await repo.verifyLedger(), isTrue);
+      // Duplicate names and negative openings are rejected, no effects.
+      await expectLater(
+        repo.saveCashAccount(null, 'Bank A', 'cash'),
+        throwsA(isA<HeliumException>()),
+      );
+      await expectLater(
+        repo.saveCashAccount(null, 'Bank B', 'bank', opening: -1),
+        throwsA(isA<HeliumException>()),
+      );
+      // Cash accounts never keep a bank number.
+      final cashId = await repo.saveCashAccount(
+        null,
+        'Till',
+        'cash',
+        number: '999',
+      );
+      final till = (await repo.cashAccounts()).firstWhere(
+        (c) => ri(c, 'id') == cashId,
+      );
+      expect(rs(till, 'number'), '');
+    });
+
     test('cheque lifecycle journals', () async {
       await setupUnprotected();
       final cash = (await repo.cashAccounts()).first;
