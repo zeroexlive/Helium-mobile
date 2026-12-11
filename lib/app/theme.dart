@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 
 /// Soft-green Material 3 design tokens from the Helium Android kit
-/// (assets/tokens.json): primary #0B7A3E, mint #E3F2E7, background
-/// #F3F6F5, text #18332A, muted #536E60; dark #15231D / #23362B.
+/// (assets/tokens.json, Finance v3): primary #087A43, mint #E6F5EB, background
+/// #FFFFFF, text #152820, muted #63756A; dark #14211B / #1F3026.
 /// Vazirmatn everywhere; caption 12, body/button 14, section 18,
 /// page title 24, key amounts 28.
 abstract final class HeliumColors {
-  static const primary = Color(0xFF0B7A3E);
-  static const mint = Color(0xFFE3F2E7);
-  static const background = Color(0xFFF3F6F5);
+  static const primary = Color(0xFF087A43);
+  static const mint = Color(0xFFE6F5EB);
+  static const background = Color(0xFFFFFFFF);
   static const surface = Color(0xFFFFFFFF);
-  static const text = Color(0xFF18332A);
-  static const muted = Color(0xFF536E60);
+  static const text = Color(0xFF152820);
+  static const muted = Color(0xFF63756A);
   static const danger = Color(0xFFB74242);
   static const warning = Color(0xFF9A681E);
-  static const darkBackground = Color(0xFF15231D);
-  static const darkSurface = Color(0xFF23362B);
+  static const darkBackground = Color(0xFF14211B);
+  static const darkSurface = Color(0xFF1F3026);
 }
 
 const accentChoices = <Color>[
@@ -81,7 +81,7 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
         fontSize: 19,
         fontWeight: FontWeight.w700,
         fontFamily: 'Vazirmatn',
-        color: dark ? const Color(0xFFE8F2EB) : const Color(0xFF0B6739),
+        color: dark ? const Color(0xFFE8F2EB) : const Color(0xFF064E3B),
       ),
     ),
     cardTheme: CardThemeData(
@@ -89,23 +89,25 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(23),
-        side: BorderSide(color: dark ? const Color(0xFF33483B) : Colors.white),
+        side: BorderSide(
+          color: dark ? const Color(0xFF35483A) : const Color(0xFFE6EBE7),
+        ),
       ),
       margin: const EdgeInsets.only(bottom: 12),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF25392D) : const Color(0xFFFBFDFB),
+      fillColor: dark ? const Color(0xFF293D30) : const Color(0xFFF8FAF8),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDCE7DF),
+          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDFE6E0),
         ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide(
-          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDCE7DF),
+          color: dark ? const Color(0xFF3C5544) : const Color(0xFFDFE6E0),
         ),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -128,8 +130,8 @@ ThemeData heliumTheme({required bool dark, required Color accent}) {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: dark ? const Color(0xFF22362A) : const Color(0xFFFCFEFD),
-      indicatorColor: const Color(0xFFE3F3E8),
+      backgroundColor: dark ? const Color(0xFF1F3026) : Colors.white,
+      indicatorColor: const Color(0xFFDDF5B5),
       labelTextStyle: WidgetStateProperty.all(
         const TextStyle(
           fontSize: 12,
