@@ -565,25 +565,65 @@ class Repo {
     [archived ? 1 : 0],
   );
 
-  Future<int> saveCashAccount(int? id, String name, String kind) async {
-    if (name.trim().isEmpty) {
+  Future<DbRow?> cashAccount(int id) =>
+      one('SELECT * FROM cash_accounts WHERE id=?', [id]);
+
+  /// Creates or edits a cash/bank account. On creation a non-zero
+  /// [opening] balance posts a balanced opening entry (Dr 1100 for this
+  /// account, Cr 3100 capital) in the same transaction.
+  Future<int> saveCashAccount(
+    int? id,
+    String name,
+    String kind, {
+    String number = '',
+    int opening = 0,
+  }) async {
+    final n = name.trim();
+    if (n.isEmpty) {
       throw err('نام صندوق/بانک الزامی است.', 'Account name is required.');
     }
+    if (kind != 'cash' && kind != 'bank') {
+      throw err('نوع حساب نامعتبر است.', 'Invalid account type.');
+    }
+    if (opening < 0) {
+      throw err(
+        'مانده اولیه نمی‌تواند منفی باشد.',
+        'Opening balance cannot be negative.',
+      );
+    }
+    final acctNo = kind == 'bank' ? number.trim() : '';
+    final clash = await one(
+      'SELECT id FROM cash_accounts WHERE name=? AND id<>?',
+      [n, id ?? 0],
+    );
+    if (clash != null) {
+      throw err(
+        'حسابی با این نام وجود دارد.',
+        'An account with this name already exists.',
+      );
+    }
     if (id != null && id > 0) {
-      await update('UPDATE cash_accounts SET name=?, kind=? WHERE id=?', [
-        name.trim(),
-        kind,
-        id,
-      ]);
-      await audit('cash.update', 'cash_account', id, name.trim());
+      await update(
+        'UPDATE cash_accounts SET name=?, kind=?, number=? WHERE id=?',
+        [n, kind, acctNo, id],
+      );
+      await audit('cash.update', 'cash_account', id, n);
       return id;
     }
-    final newId = await insert(
-      'INSERT INTO cash_accounts(name, kind) VALUES(?,?)',
-      [name.trim(), kind],
-    );
-    await audit('cash.create', 'cash_account', newId, name.trim());
-    return newId;
+    return db.transaction(() async {
+      final newId = await insert(
+        'INSERT INTO cash_accounts(name, kind, number) VALUES(?,?,?)',
+        [n, kind, acctNo],
+      );
+      if (opening > 0) {
+        await postJournal(todayIso(), 'مانده اولیه $n', [
+          ('1100', opening, 0, null, newId),
+          ('3100', 0, opening, null, null),
+        ]);
+      }
+      await audit('cash.create', 'cash_account', newId, n);
+      return newId;
+    });
   }
 
   Future<void> setCashArchived(int id, bool archived) async {

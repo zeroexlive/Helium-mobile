@@ -6,7 +6,6 @@ import '../core/strings.dart';
 import '../data/db.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_ui.dart';
-import 'documents.dart' show DocumentsNavBar;
 import 'reports.dart' show StockProductPair, showProductPicker;
 import 'scanner.dart';
 
@@ -204,7 +203,6 @@ class _StockCountPageState extends State<StockCountPage> {
     String n(int v) => fa ? toFaDigits('$v') : '$v';
     return KitPage(
       title: tr(fa, 'انبارگردانی', 'Stock count'),
-      bottomNav: const DocumentsNavBar(),
       children: _loading
           ? const [
               Padding(

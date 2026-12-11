@@ -13,10 +13,10 @@ import '../data/db.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_assets.dart';
 import '../widgets/kit_ui.dart';
-import 'documents.dart' show DocumentsNavBar, amountDigits, currencyUnit;
+import 'documents.dart' show amountDigits, currencyUnit;
 import 'invoice_pdf.dart' show pdfTheme;
 import 'scanner.dart';
-import 'treasury.dart' show paymentKindLabel;
+import 'treasury.dart' show CashTransferPage, paymentKindLabel;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -90,6 +90,7 @@ List<Widget> _listHeader(
   required VoidCallback onSort,
   String? newLabel,
   VoidCallback? onNew,
+  Widget? afterNew,
 }) {
   final fa = context.fa;
   return [
@@ -106,6 +107,7 @@ List<Widget> _listHeader(
         primary: true,
         onPressed: onNew,
       ),
+    ?afterNew,
     KitChips([
       KitChip(
         tr(fa, 'همه', 'All'),
@@ -241,7 +243,6 @@ class _ContactsPageState extends State<ContactsPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'اشخاص', 'Contacts'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         ..._listHeader(
           context,
@@ -519,7 +520,6 @@ class _ContactDetailPageState extends State<ContactDetailPage> {
             title: c == null
                 ? tr(fa, 'پرونده شخص', 'Contact profile')
                 : tr(fa, 'پرونده ${rs(c, 'name')}', '${rs(c, 'name')} profile'),
-            bottomNav: const DocumentsNavBar(),
             children: [
               if (data == null)
                 const Padding(
@@ -841,7 +841,6 @@ class _ContactEditPageState extends State<ContactEditPage> {
       title: widget.id > 0
           ? tr(fa, 'ویرایش شخص', 'Edit contact')
           : tr(fa, 'شخص جدید', 'New contact'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         if (!_loaded)
           const Padding(
@@ -968,7 +967,6 @@ class _ProductsPageState extends State<ProductsPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'کالا و خدمات', 'Products & services'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         ..._listHeader(
           context,
@@ -1249,7 +1247,6 @@ class _ProductEditPageState extends State<ProductEditPage> {
       title: widget.id > 0
           ? tr(fa, 'شناسنامه کالا', 'Product details')
           : tr(fa, 'کالای جدید', 'New product'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         if (!_loaded)
           const Padding(
@@ -1486,7 +1483,6 @@ class _ProductCodePageState extends State<_ProductCodePage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'بارکدهای کالا', 'Product barcodes'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: widget.productName.isEmpty
@@ -1759,7 +1755,6 @@ class _WarehousesPageState extends State<WarehousesPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'انبارها', 'Warehouses'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         ..._listHeader(
           context,
@@ -1884,43 +1879,9 @@ class _CashAccountsPageState extends State<CashAccountsPage> {
   String _sort = 'name';
   final _cache = _FutureCache<List<DbRow>>();
 
-  Future<void> _edit(int? id, String name, String kind, bool archived) async {
-    final fa = context.fa;
-    final app = context.app;
-    final controller = TextEditingController(text: name);
-    final kindValue = ValueNotifier<String>(kind);
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _EditSheet(
-        title: id == null
-            ? tr(fa, 'حساب جدید', 'New account')
-            : tr(fa, 'ویرایش حساب', 'Edit account'),
-        nameLabel: tr(fa, 'نام حساب', 'Account name'),
-        name: controller,
-        kind: kindValue,
-        prefix: 'cash-edit',
-        archiveKey: Key('cash.archive.${id ?? 0}'),
-        archived: id == null ? null : archived,
-      ),
-    );
-    final text = controller.text;
-    final selectedKind = kindValue.value;
-    controller.dispose();
-    kindValue.dispose();
-    if (action == null || !mounted) return;
-    try {
-      if (action == 'save') {
-        await app.repo.saveCashAccount(id, text, selectedKind);
-      } else if (id != null) {
-        await app.repo.setCashArchived(id, action == 'archive');
-      }
-      app.bump();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
+  Future<void> _edit(int? id) => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => CashAccountEditPage(id: id ?? 0)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1928,7 +1889,6 @@ class _CashAccountsPageState extends State<CashAccountsPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'صندوق و بانک', 'Cash & bank'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         ..._listHeader(
           context,
@@ -1970,7 +1930,15 @@ class _CashAccountsPageState extends State<CashAccountsPage> {
             if (v != null) setState(() => _sort = v);
           },
           newLabel: tr(fa, 'حساب جدید', 'New account'),
-          onNew: () => _edit(null, '', 'cash', false),
+          onNew: () => _edit(null),
+          afterNew: KitButton(
+            tr(fa, 'انتقال وجه', 'Transfer funds'),
+            key: const Key('cash.transfer'),
+            icon: 'transfer',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const CashTransferPage()),
+            ),
+          ),
         ),
         _Loaded<List<DbRow>>(
           cache: _cache,
@@ -2010,18 +1978,19 @@ class _CashAccountsPageState extends State<CashAccountsPage> {
                             '${_cashKindLabel(fa, rs(c, 'kind'))} · ${amountDigits(ri(c, 'balance'), fa: fa, toman: app.toman)}',
                         status: _activeLabel(fa, archived),
                         showChevron: false,
-                        onTap: () => _edit(
-                          ri(c, 'id'),
-                          rs(c, 'name'),
-                          rs(c, 'kind'),
-                          archived,
-                        ),
+                        onTap: () => _edit(ri(c, 'id')),
                       ),
                       KitKV(tr(fa, 'نام حساب', 'Name'), rs(c, 'name')),
                       KitKV(
                         tr(fa, 'نوع', 'Type'),
                         _cashKindLabel(fa, rs(c, 'kind')),
                       ),
+                      if (rs(c, 'number').isNotEmpty)
+                        KitKV(
+                          tr(fa, 'شماره حساب', 'Account number'),
+                          rs(c, 'number'),
+                          valueLtr: true,
+                        ),
                       KitKV(
                         tr(fa, 'موجودی', 'Balance'),
                         amountDigits(
@@ -2040,6 +2009,180 @@ class _CashAccountsPageState extends State<CashAccountsPage> {
             );
           },
         ),
+      ],
+    );
+  }
+}
+
+/// New / edit cash or bank account — pages/cash-account-edit.html.
+/// Name, type (cash | bank), account number (bank only) and, for a new
+/// account, an opening balance posted atomically against capital.
+class CashAccountEditPage extends StatefulWidget {
+  const CashAccountEditPage({super.key, required this.id});
+  final int id;
+
+  @override
+  State<CashAccountEditPage> createState() => _CashAccountEditPageState();
+}
+
+class _CashAccountEditPageState extends State<CashAccountEditPage> {
+  final _name = TextEditingController();
+  final _number = TextEditingController();
+  final _opening = TextEditingController(text: '0');
+  String _kind = 'cash';
+  bool _archived = false;
+  int _gen = 0;
+  bool _loaded = false;
+  bool _busy = false;
+
+  bool get _isNew => widget.id <= 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(() => setState(() {}));
+    if (_isNew) {
+      _loaded = true;
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final c = await context.app.repo.cashAccount(widget.id);
+        if (!mounted) return;
+        setState(() {
+          if (c != null) {
+            _name.text = rs(c, 'name');
+            _number.text = rs(c, 'number');
+            _kind = rs(c, 'kind') == 'bank' ? 'bank' : 'cash';
+            _archived = rb(c, 'archived');
+            _gen++;
+          }
+          _loaded = true;
+        });
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _number.dispose();
+    _opening.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final app = context.app;
+    final opening = _isNew
+        ? (parseMoney(_opening.text, toman: app.toman) ?? -1)
+        : 0;
+    if (opening < 0) {
+      showError(
+        context,
+        tr(app.fa, 'مانده اولیه نامعتبر است.', 'Invalid opening balance.'),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await app.repo.saveCashAccount(
+        _isNew ? null : widget.id,
+        _name.text,
+        _kind,
+        number: normalizeDigits(_number.text),
+        opening: opening,
+      );
+      app.bump();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleArchive() async {
+    final app = context.app;
+    try {
+      await app.repo.setCashArchived(widget.id, !_archived);
+      app.bump();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.fa;
+    final app = context.app;
+    return KitPage(
+      title: _isNew
+          ? tr(fa, 'حساب جدید', 'New account')
+          : tr(fa, 'ویرایش حساب', 'Edit account'),
+      children: [
+        if (!_loaded)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          KitSection(
+            title: tr(fa, 'اطلاعات حساب', 'Account details'),
+            children: [
+              KitField(
+                label: tr(fa, 'نام حساب', 'Account name'),
+                fieldKey: const Key('cash-account-edit.name'),
+                controller: _name,
+              ),
+              KitSelect<String>(
+                key: ValueKey('cash-account-edit.type.$_gen'),
+                fieldKey: const Key('cash-account-edit.type'),
+                label: tr(fa, 'نوع حساب', 'Account type'),
+                value: _kind,
+                items: [
+                  ('cash', tr(fa, 'صندوق', 'Cash')),
+                  ('bank', tr(fa, 'بانک', 'Bank')),
+                ],
+                onChanged: (v) => setState(() => _kind = v ?? _kind),
+              ),
+              if (_kind == 'bank')
+                KitField(
+                  label: tr(fa, 'شماره حساب', 'Account number'),
+                  fieldKey: const Key('cash-account-edit.number'),
+                  controller: _number,
+                  keyboardType: TextInputType.number,
+                  ltr: true,
+                ),
+              if (_isNew)
+                KitField(
+                  label:
+                      '${tr(fa, 'مانده اولیه', 'Opening balance')} (${currencyUnit(fa, app.toman)})',
+                  hint: tr(fa, 'مانده اولیه', 'Opening balance'),
+                  fieldKey: const Key('cash-account-edit.opening'),
+                  controller: _opening,
+                  keyboardType: TextInputType.number,
+                  ltr: true,
+                ),
+            ],
+          ),
+          KitButton(
+            _isNew
+                ? tr(fa, 'ایجاد حساب', 'Create account')
+                : tr(fa, 'ذخیره حساب', 'Save account'),
+            key: const Key('cash-account-edit.save'),
+            primary: true,
+            busy: _busy,
+            onPressed: _busy || _name.text.trim().isEmpty ? null : _save,
+          ),
+          if (!_isNew)
+            KitButton(
+              _archived
+                  ? tr(fa, 'بازگردانی', 'Restore')
+                  : tr(fa, 'بایگانی', 'Archive'),
+              key: Key('cash.archive.${widget.id}'),
+              icon: 'folder',
+              onPressed: _toggleArchive,
+            ),
+        ],
       ],
     );
   }

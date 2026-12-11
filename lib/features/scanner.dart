@@ -9,7 +9,6 @@ import '../data/db.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_ui.dart';
 import 'catalog.dart' show ProductEditPage;
-import 'documents.dart' show DocumentsNavBar;
 
 /// Maximum accepted code length. Raw content is treated as data only:
 /// never launched, never interpreted as a command or URL.
@@ -350,7 +349,6 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       child: KitPage(
         title: _title(fa),
         onBack: _back,
-        bottomNav: const DocumentsNavBar(),
         children: switch (_step) {
           _Step.camera => _camera(fa),
           _Step.manual => _manualStep(fa),
@@ -649,7 +647,6 @@ class _ProductPickerPageState extends State<_ProductPickerPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'انتخاب کالا', 'Choose item'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitField(
           label: tr(fa, 'جست‌وجو', 'Search'),

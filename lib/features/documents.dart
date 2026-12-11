@@ -20,53 +20,6 @@ import 'scanner.dart';
 /// The kit's `.nav` shown on pushed document screens (the mockups show the
 /// five-destination bar with no active item). Each item jumps to the
 /// matching shell branch.
-class DocumentsNavBar extends StatelessWidget {
-  const DocumentsNavBar({super.key});
-
-  static const _routes = [
-    '/home',
-    '/operations',
-    '/reports',
-    '/inventory',
-    '/account',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final fa = context.fa;
-    return KitBottomNav(
-      index: -1,
-      onTap: (i) => context.go(_routes[i]),
-      items: [
-        KitNavItem(
-          tr(fa, 'خانه', 'Home'),
-          'dashboard',
-          key: const Key('docnav.home'),
-        ),
-        KitNavItem(
-          tr(fa, 'عملیات', 'Operations'),
-          'more',
-          key: const Key('docnav.operations'),
-        ),
-        KitNavItem(
-          tr(fa, 'گزارش‌ها', 'Reports'),
-          'chart',
-          key: const Key('docnav.reports'),
-        ),
-        KitNavItem(
-          tr(fa, 'انبار', 'Inventory'),
-          'box',
-          key: const Key('docnav.inventory'),
-        ),
-        KitNavItem(
-          tr(fa, 'حساب من', 'My Account'),
-          'user',
-          key: const Key('docnav.account'),
-        ),
-      ],
-    );
-  }
-}
 
 /// Amount without its unit (the unit is in the label, e.g. «مبلغ (تومان)»).
 /// A toman amount that is not a whole toman falls back to the exact IRR
@@ -131,7 +84,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       context: context,
       backgroundColor: Kit.surfaceOf(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -180,7 +133,6 @@ class _DocumentsPageState extends State<DocumentsPage> {
     };
     return KitPage(
       title: title,
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSearch(
           fieldKey: const Key('documents.search'),
@@ -915,7 +867,7 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
       isScrollControlled: true,
       backgroundColor: Kit.dark(context) ? Kit.dBg : Kit.bg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
@@ -1073,7 +1025,6 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
     if (!_loaded) {
       return KitPage(
         title: _title(fa),
-        bottomNav: const DocumentsNavBar(),
         children: const [
           Padding(
             padding: EdgeInsets.all(40),
@@ -1108,7 +1059,6 @@ class _DocumentEditPageState extends State<DocumentEditPage> {
 
     return KitPage(
       title: _title(fa),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitNotice(
           _isReturn
@@ -1426,7 +1376,6 @@ class DocumentDetailPage extends StatelessWidget {
         if (d == null) {
           return KitPage(
             title: tr(fa, 'جزئیات سند', 'Document details'),
-            bottomNav: const DocumentsNavBar(),
             children: const [
               KitSection(
                 children: [
@@ -1448,7 +1397,6 @@ class DocumentDetailPage extends StatelessWidget {
             'جزئیات سند ${docKindLabel(fa, kind)}',
             '${docKindLabel(fa, kind)} details',
           ),
-          bottomNav: const DocumentsNavBar(),
           children: [
             DocumentSummarySection(doc: d, lines: data.lines),
             KitButton(

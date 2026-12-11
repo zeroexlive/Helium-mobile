@@ -40,34 +40,6 @@ String _chequeKindLabel(bool fa, String kind) => kind == 'received'
 /// The kit `.nav` shown at the bottom of every treasury mockup. These
 /// screens are pushed above the shell, so no item is active; tapping
 /// one returns to that shell branch.
-class _TreasuryNav extends StatelessWidget {
-  const _TreasuryNav();
-
-  static const _routes = [
-    '/home',
-    '/operations',
-    '/reports',
-    '/inventory',
-    '/account',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final fa = context.fa;
-    return KitBottomNav(
-      index: -1,
-      onTap: (i) => context.go(_routes[i]),
-      items: [
-        KitNavItem(tr(fa, 'خانه', 'Home'), 'dashboard'),
-        KitNavItem(tr(fa, 'عملیات', 'Operations'), 'more'),
-        KitNavItem(tr(fa, 'گزارش‌ها', 'Reports'), 'chart'),
-        KitNavItem(tr(fa, 'انبار', 'Inventory'), 'box'),
-        KitNavItem(tr(fa, 'حساب من', 'My Account'), 'user'),
-      ],
-    );
-  }
-}
-
 String _money(BuildContext context, int minor) {
   final app = context.app;
   return formatMoney(minor, fa: app.fa, toman: app.toman);
@@ -419,7 +391,6 @@ class _PaymentsPageState extends State<PaymentsPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'دریافت و پرداخت', 'Receipts & payments'),
-      bottomNav: const _TreasuryNav(),
       children: [
         ..._listHead(
           context,
@@ -634,7 +605,6 @@ class _ReceiptPaymentFormState extends State<_ReceiptPaymentForm> {
     final docIds = docs.map((d) => ri(d, 'id')).toSet();
     return KitPage(
       title: tr(fa, 'ثبت دریافت یا پرداخت', 'Record receipt or payment'),
-      bottomNav: const _TreasuryNav(),
       children: !_loaded
           ? const [
               Padding(
@@ -813,7 +783,6 @@ class _CashTransferPageState extends State<CashTransferPage> {
     final items = [for (final c in _cash) (ri(c, 'id'), rs(c, 'name'))];
     return KitPage(
       title: tr(fa, 'انتقال وجه', 'Cash transfer'),
-      bottomNav: const _TreasuryNav(),
       children: !_loaded
           ? const [
               Padding(
@@ -924,7 +893,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'هزینه و درآمد', 'Expenses & income'),
-      bottomNav: const _TreasuryNav(),
       children: [
         ..._listHead(
           context,
@@ -1105,7 +1073,6 @@ class _ExpenseEditPageState extends State<ExpenseEditPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'ثبت هزینه / درآمد', 'Record expense / income'),
-      bottomNav: const _TreasuryNav(),
       children: !_loaded
           ? const [
               Padding(
@@ -1243,7 +1210,6 @@ class _ChequesPageState extends State<ChequesPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'چک‌ها', 'Cheques'),
-      bottomNav: const _TreasuryNav(),
       children: [
         ..._listHead(
           context,
@@ -1505,7 +1471,6 @@ class _ChequeEditPageState extends State<ChequeEditPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'ثبت چک', 'Record cheque'),
-      bottomNav: const _TreasuryNav(),
       children: !_loaded
           ? const [
               Padding(

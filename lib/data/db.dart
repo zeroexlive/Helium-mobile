@@ -46,6 +46,7 @@ const kAddedColumns = <(String, String, String)>[
   ('products', 'note', "TEXT NOT NULL DEFAULT ''"),
   ('warehouses', 'code', "TEXT NOT NULL DEFAULT ''"),
   ('warehouses', 'sellable', 'INTEGER NOT NULL DEFAULT 1'),
+  ('cash_accounts', 'number', "TEXT NOT NULL DEFAULT ''"),
 ];
 
 Future<void> ensureColumns(GeneratedDatabase db) async {

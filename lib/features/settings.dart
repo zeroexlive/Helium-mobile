@@ -15,7 +15,6 @@ import '../data/repository.dart';
 import '../widgets/common.dart';
 import '../widgets/kit_assets.dart';
 import '../widgets/kit_ui.dart';
-import 'documents.dart' show DocumentsNavBar;
 
 // Reference: pages/settings.html, fiscal.html, appearance.html, users.html,
 // audit.html, backup.html.
@@ -157,7 +156,6 @@ class SettingsPage extends StatelessWidget {
     ];
     return KitPage(
       title: tr(fa, 'تنظیمات', 'Settings'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSection(
           title: tr(fa, 'همه بخش‌ها', 'All sections'),
@@ -331,7 +329,6 @@ class _FiscalPageState extends State<FiscalPage> {
     final fa = context.fa;
     return KitPage(
       title: tr(fa, 'دوره مالی و افتتاحیه', 'Fiscal period & opening'),
-      bottomNav: const DocumentsNavBar(),
       children: _loading
           ? const [
               Padding(
@@ -507,7 +504,6 @@ class _AppearancePageState extends State<AppearancePage> {
       child: KitPage(
         title: tr(fa, 'ظاهر برنامه', 'Appearance'),
         onBack: _cancel,
-        bottomNav: const DocumentsNavBar(),
         children: [
           KitSection(
             title: tr(fa, 'پوسته', 'Theme'),
@@ -534,7 +530,7 @@ class _AppearancePageState extends State<AppearancePage> {
                   key: ValueKey('accent$_gen'),
                   initialValue: _accentIndex,
                   isExpanded: true,
-                  borderRadius: BorderRadius.circular(15),
+                  borderRadius: BorderRadius.circular(13),
                   decoration: kitInputDecoration(context),
                   items: [
                     for (var i = 0; i < accentChoices.length; i++)
@@ -700,7 +696,6 @@ class _UsersPageState extends State<UsersPage> {
     }
     return KitPage(
       title: tr(fa, 'کاربران و دسترسی', 'Users & access'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSearch(
           fieldKey: const Key('users.search'),
@@ -937,7 +932,6 @@ class _AuditPageState extends State<AuditPage> {
     }
     return KitPage(
       title: tr(fa, 'تاریخچه اصلاحات', 'Audit history'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSearch(
           fieldKey: const Key('audit.search'),
@@ -1157,7 +1151,6 @@ class _BackupPageState extends State<BackupPage> {
     final app = context.app;
     return KitPage(
       title: tr(fa, 'پشتیبان‌گیری و بازیابی', 'Backup & restore'),
-      bottomNav: const DocumentsNavBar(),
       children: [
         KitSearch(
           fieldKey: const Key('backup.search'),
