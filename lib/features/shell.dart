@@ -807,6 +807,13 @@ class InventoryTabPage extends StatelessWidget {
               '/stock-transfer',
             ),
             _MenuItem(
+              'inventory.count',
+              'scan',
+              'انبارگردانی',
+              'Stock count',
+              '/stock-count',
+            ),
+            _MenuItem(
               'inventory.valuation',
               'chart',
               'ارزش موجودی',
