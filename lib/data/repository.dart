@@ -384,12 +384,13 @@ class Repo {
       rs(c, 'national_id').trim(),
       rs(c, 'address').trim(),
       rs(c, 'notes').trim(),
+      ri(c, 'credit_limit') < 0 ? 0 : ri(c, 'credit_limit'),
     ];
     if (ri(c, 'id') > 0) {
       await update(
         'UPDATE contacts SET code=?, name=?, name_norm=?, company=?, '
         'is_customer=?, is_supplier=?, phone=?, national_id=?, '
-        'address=?, notes=? WHERE id=?',
+        'address=?, notes=?, credit_limit=? WHERE id=?',
         [...values, ri(c, 'id')],
       );
       await audit('contact.update', 'contact', ri(c, 'id'), name);
@@ -397,8 +398,8 @@ class Repo {
     }
     final id = await insert(
       'INSERT INTO contacts(code, name, name_norm, company, is_customer, '
-      'is_supplier, phone, national_id, address, notes) '
-      'VALUES(?,?,?,?,?,?,?,?,?,?)',
+      'is_supplier, phone, national_id, address, notes, credit_limit) '
+      'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
       values,
     );
     await audit('contact.create', 'contact', id, name);
@@ -467,12 +468,13 @@ class Repo {
       ri(p, 'sale_price'),
       ri(p, 'tax_bps'),
       ri(p, 'low_stock_milli'),
+      rs(p, 'note').trim(),
     ];
     if (ri(p, 'id') > 0) {
       await update(
         'UPDATE products SET sku=?, barcode=?, name=?, name_norm=?, '
         'category=?, unit=?, is_service=?, purchase_price=?, '
-        'sale_price=?, tax_bps=?, low_stock_milli=? WHERE id=?',
+        'sale_price=?, tax_bps=?, low_stock_milli=?, note=? WHERE id=?',
         [...values, ri(p, 'id')],
       );
       await audit('product.update', 'product', ri(p, 'id'), name);
@@ -481,7 +483,7 @@ class Repo {
     final id = await insert(
       'INSERT INTO products(sku, barcode, name, name_norm, category, '
       'unit, is_service, purchase_price, sale_price, tax_bps, '
-      'low_stock_milli) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      'low_stock_milli, note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       values,
     );
     await audit('product.create', 'product', id, name);
@@ -505,21 +507,40 @@ class Repo {
     [archived ? 1 : 0],
   );
 
-  Future<int> saveWarehouse(int? id, String name) async {
+  Future<int> saveWarehouse(
+    int? id,
+    String name, {
+    String code = '',
+    bool sellable = true,
+  }) async {
     if (name.trim().isEmpty) {
       throw err('نام انبار الزامی است.', 'Warehouse name is required.');
     }
+    final c = code.trim();
+    if (c.isNotEmpty) {
+      final clash = await one(
+        'SELECT id FROM warehouses WHERE code=? AND id<>?',
+        [c, id ?? 0],
+      );
+      if (clash != null) {
+        throw err(
+          'این کد انبار قبلاً ثبت شده است.',
+          'This warehouse code is already in use.',
+        );
+      }
+    }
     if (id != null && id > 0) {
-      await update('UPDATE warehouses SET name=? WHERE id=?', [
-        name.trim(),
-        id,
-      ]);
+      await update(
+        'UPDATE warehouses SET name=?, code=?, sellable=? WHERE id=?',
+        [name.trim(), c, sellable ? 1 : 0, id],
+      );
       await audit('warehouse.update', 'warehouse', id, name.trim());
       return id;
     }
-    final newId = await insert('INSERT INTO warehouses(name) VALUES(?)', [
-      name.trim(),
-    ]);
+    final newId = await insert(
+      'INSERT INTO warehouses(name, code, sellable) VALUES(?,?,?)',
+      [name.trim(), c, sellable ? 1 : 0],
+    );
     await audit('warehouse.create', 'warehouse', newId, name.trim());
     return newId;
   }
@@ -864,6 +885,17 @@ class Repo {
       var cogsTotal = 0;
 
       if (kind == 'sale') {
+        final wh = await one('SELECT sellable FROM warehouses WHERE id=?', [
+          warehouseId,
+        ]);
+        if (wh != null &&
+            ri(wh, 'sellable') == 0 &&
+            lines.any((l) => ri(l, 'is_service') == 0)) {
+          throw err(
+            'از انبار غیرقابل فروش نمی‌توان فروش ثبت کرد.',
+            'Sales cannot be posted from a non-sellable warehouse.',
+          );
+        }
         for (final l in lines) {
           if (ri(l, 'is_service') != 0) continue;
           final bal = await _balance(ri(l, 'product_id'), warehouseId);
