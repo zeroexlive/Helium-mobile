@@ -34,6 +34,10 @@ void main() {
     );
     expect(find.byKey(const Key('shell.home')), findsNothing);
 
+    // The v3 welcome illustration pushes the buttons below the fold of
+    // the 800x600 test surface.
+    await tester.ensureVisible(find.byKey(const Key('welcome.new')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome.new')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('business.name')), findsOneWidget);
